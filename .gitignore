@@ -1,0 +1,20 @@
+# Build output (GeoModel is configured with -B build at the project root)
+/build/
+
+# Nix dev-shell build symlink
+/result
+/result-*
+
+# SciTools Understand analysis artifacts
+/analysis/out/
+*.und/
+
+# License-gated Understand tarball (added to the Nix store manually)
+Understand-*.tgz
+
+# Python
+**/__pycache__/
+*.pyc
+
+# Claude Code agent shell state
+/.agent-shell/

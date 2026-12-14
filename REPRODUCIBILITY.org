@@ -1,0 +1,15 @@
+#+title: Reproducibility
+
+** Reproducibility Record
+See file:flake.nix file:flake.lock
+** Run Understand
+#+begin_src bash
+# 1. One-time: get Understand (proprietary — cannot be auto-downloaded)
+#    Download Understand-8.1.<build>-Linux-64bit.tgz from your SciTools account.
+nix-store --add-fixed sha256 Understand-8.1.1261-Linux-64bit.tgz
+nix hash file Understand-8.1.1261-Linux-64bit.tgz   # put this in nix/understand.nix
+
+# 2. Enter the analysis shell and run
+nix develop .#analysis
+./analysis/understand_analyze.sh        # writes CSVs to analysis/out/
+#+end_src

@@ -1,0 +1,3 @@
+[submodule "GeoModel"]
+	path = GeoModel
+	url = https://gitlab.cern.ch/GeoModelDev/GeoModel.git
