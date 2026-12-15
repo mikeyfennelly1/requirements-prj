@@ -1,0 +1,89 @@
+#+TITLE: requirements-prj
+
+A reproducible build and static-analysis environment for
+[[https://gitlab.cern.ch/GeoModelDev/GeoModel][GeoModel]].
+
+GeoModel is vendored as a git *submodule* under [[file:GeoModel][=GeoModel/=]], pinned to commit
+[[https://gitlab.cern.ch/GeoModelDev/GeoModel/-/commit/3f91ab70fff7520caf4654d5f3e7f8e4a3e9ee8d][=3f91ab70=]]
+(=6.31.0-44-g3f91ab70=). The Nix flake (=flake.nix= / =flake.lock=) provides a
+pinned toolchain so the build is reproducible.
+
+* Clone
+
+#+begin_src bash
+git clone --recurse-submodules <this-repo-url>
+# or, after a plain clone:
+git submodule update --init --recursive
+#+end_src
+
+* Build (Nix dev shell)
+
+#+begin_src bash
+nix develop                                            # pinned GCC 14 + deps
+cmake -B build -S GeoModel -DGEOMODEL_BUILD_ALL=ON
+cmake --build build -j"$(nproc)"
+#+end_src
+
+* Static analysis (SciTools Understand)
+
+See [[file:REPRODUCIBILITY.org][=REPRODUCIBILITY.org=]]. In short:
+
+#+begin_src bash
+nix develop .#analysis
+./analysis/understand_analyze.sh        # writes CSVs to analysis/out/
+#+end_src
+
+* Software Bill of Materials (SBOM)
+
+The flake can emit a [[https://cyclonedx.org/][CycloneDX]] SBOM that combines two
+views of the shipped package:
+
+- the *Nix runtime closure* of =packages.<system>.geomodel= (GeoModelCore +
+  GeoModelIO), via [[https://github.com/tiiuae/sbomnix][=sbomnix=]]; and
+- GeoModel's *CMake-declared dependencies* (Eigen, SQLite, nlohmann_json,
+  Xerces-C), via the optional =nix/GeoModelSBOM.cmake= module.
+
+Both tools are pinned through the flake's locked =nixpkgs=
+(sbomnix 1.10.0, cyclonedx-cli 0.32.0), so the output is reproducible. The
+GeoModel package build itself is *not* modified by any of this.
+
+** Generate the merged SBOM
+
+#+begin_src bash
+nix run .#sbom-merged          # writes into the current directory
+# or target another directory:
+nix run .#sbom-merged -- /path/to/outdir
+#+end_src
+
+This runs the full pipeline — generate → merge → validate → report — and writes
+three files *into the current working directory* (=$PWD=):
+
+| File                  | Contents                                                |
+|-----------------------+---------------------------------------------------------|
+| =sbom-nix.cdx.json=   | Nix runtime-closure SBOM (sbomnix)                      |
+| =sbom-cmake.cdx.json= | CMake declared-dependency SBOM                         |
+| =sbom.cdx.json=       | *Merged* result — CycloneDX 1.5, deduplicated by purl   |
+
+The merge step validates the final =sbom.cdx.json= with =cyclonedx-cli validate=
+and prints any components that are missing a version, licence or purl so they
+can be reviewed.
+
+#+begin_quote
+These files are git-ignored (they are generated artifacts).
+#+end_quote
+
+** Other SBOM outputs
+
+#+begin_src bash
+nix run   .#sbom           # only the Nix runtime-closure SBOM -> sbom-nix.cdx.json
+nix build .#sbom-cmake     # only the CMake SBOM; result/sbom-cmake.cdx.json
+nix build .#geomodel       # the packaged GeoModelCore + GeoModelIO libraries
+#+end_src
+
+#+begin_quote
+*Why =nix run= and not =nix build= for the closure/merged SBOMs?* =sbomnix=
+computes a runtime closure by querying the live Nix store, which a pure build
+sandbox cannot do. The closure SBOM is therefore produced by a flake /app/.
+The CMake-only SBOM (=.#sbom-cmake=) needs no store queries, so it is a normal
+buildable package.
+#+end_quote
