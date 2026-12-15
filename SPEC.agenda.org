@@ -1,0 +1,166 @@
+#+TITLE: Requirements Engineering Assessment 2026-27 — TODO Agenda
+#+SUBTITLE: Actionable checklist derived from SPEC.org
+#+TODO: TODO IN-PROGRESS | DONE
+
+* Overview
+This agenda enumerates everything a student/group must complete to satisfy
+[[file:SPEC.org][SPEC.org]]. Items are grouped by deliverable and cross-referenced to the
+checkpoints (CP1–CP6) and final submissions.
+
+Three graded submissions:
+- Group Technical Report — 70% — Fri 18 Dec 2026, 15:00
+- Group Presentation — 10% — Tue 15 Dec 2026
+- Individual Technical Defence — 20% — Tue 15 Dec 2026
+
+* Week 2 / CP1 — Scope and Investigation Questions (Tue 3 Nov 2026)
+** TODO Select and agree the allocated codebase and a bounded subsystem/workflow
+** TODO Draft four or five investigation questions that govern the whole investigation
+Together they must address: requirements implementation and verification,
+software quality, and relationships between quality concerns.
+** TODO Make each question specific, feasible and answerable from identifiable evidence
+** TODO For each question record rationale, selected subsystem/workflow, likely evidence sources, proposed methods and anticipated limitations
+** TODO Produce an initial evidence map
+** TODO Record the reproducible repository revision/snapshot
+** TODO Perform a static-analysis feasibility check and a feasible tool configuration
+** TODO Submit CP1 by 16:30 Tue 3 Nov 2026
+
+* Requirements Reconstruction / CP2 (Tue 10 Nov 2026)
+** TODO Reconstruct a bounded selection of requirements
+** TODO Classify each requirement as business, stakeholder, functional, quality, constraint or data
+** TODO Record each requirement's source or derivation
+** TODO Mark each requirement's status as documented, inferred or proposed
+** TODO Do NOT describe inferred stakeholder intentions as confirmed stakeholder requirements
+** TODO Build a requirement register distinguishing documented, inferred and proposed statements
+** TODO Establish the requirements baseline for CP2
+
+* Required Modelling Artefacts (seven categories — LO2)
+All seven required modelling artefact categories must be included and explained.
+Explain each model's purpose, evidence and connection to an investigation question.
+Label inferred relationships; distinguish conceptual models from verified implementation.
+** TODO UML use case diagram (actors, goals, relevant system interactions)
+** TODO Use case descriptions with preconditions, main and alternative flows, and postconditions
+** TODO UML model diagram (system boundary, model packages, ownership, dependencies)
+Distinguish the conceptual requirements model from code structure. Supplement
+with class, activity or state diagrams only where useful.
+** TODO UML information flow diagram (information items, sources, destinations, producers, consumers)
+Use UML information flows and conveyed classifiers; explain how the flow relates
+to components or behaviour.
+** TODO UML component diagram (evidence-backed components, interfaces and dependencies)
+** TODO Utility tree (prioritised quality attribute scenarios and response measures)
+** TODO SysML requirements diagram (requirement relationships, decomposition and traceability) — due CP2
+
+* UML Model + Flow + Component diagrams / CP3 (Tue 17 Nov 2026)
+** TODO Complete UML model, information-flow and component diagrams
+** TODO Produce initial requirement-to-code-to-test traceability
+** TODO Record supported claims for CP3
+
+* Traceability and Gap Analysis (LO3)
+** TODO Build auditable chains: Requirement → Model → Implementation → Test/verification evidence → Finding
+** TODO Identify source files, functions, tests, assertions or other evidence precisely enough for another engineer to locate
+** TODO Classify each finding using the six categories
+- Implemented and verified
+- Implemented but not verified
+- Partially implemented
+- Not found (not proof of absence — discuss limits of the search)
+- Contradicted
+- Indeterminate
+** TODO Discuss implementation gaps, verification gaps and limits of the search separately
+** TODO Build a traceability record linking requirement ID, model element, source-code locator, test identifier or explicit test-search result, finding category, evidence level and limitation
+
+* Quality Investigation and Measurement / CP4 (Tue 24 Nov 2026) (LO4, LO5)
+** TODO Apply ISO/IEC 25010:2023 product quality model
+** TODO Apply ISO/IEC 25023:2016 for relevant measures
+** TODO Address maintainability, functional suitability, performance efficiency and scalability
+** TODO Define scalability operationally (e.g. workload growth, data volume, resource consumption or throughput)
+Treat scalability as a cross-cutting concern, not a separate top-level ISO/IEC 25010 characteristic.
+** TODO Build the utility tree with quality attribute scenarios
+Each scenario identifies source, stimulus, environment, affected artefact, response and response measure.
+** TODO Explain the basis of priorities where stakeholders are unavailable
+** TODO Investigate at least two relationships among the four core concerns (≥1 involving maintainability or functional suitability)
+** TODO Explain the quality characteristics, measures and evidence used for the relationships
+** TODO Separate measured behaviour from hypotheses (especially runtime performance and scalability)
+** TODO Label scalability/performance claims as hypotheses where runtime experiments are infeasible
+
+* Static Analysis and Metrics (LO4, LO6)
+** TODO Establish a reproducible repository snapshot and feasible tool configuration (begin Weeks 2–3)
+** TODO Apply the CK metric suite where technically applicable, selecting relevant measures (not every metric)
+** TODO For each selected metric record definition, scope, unit, tool, threshold/comparison basis, and threats to validity
+** TODO Explain substitutions for incompatible languages or systems (CK applicability exception if justified) — due CP4
+** TODO Record repository revision, tool versions, settings and relevant commands
+** TODO Treat static-analysis findings as evidence of a property/risk, not automatically proof of a failed requirement
+
+* Evidence Quality and Reasoning (LO6)
+** TODO For each significant conclusion record: Claim → Evidence → Reasoning → Limitations
+** TODO Evaluate relevance, provenance, validity, reliability, coverage and corroboration
+** TODO Assign an E0–E4 evidence level to each finding and justify it
+** TODO Record competing explanations where material
+** TODO Maintain an evidence register (claim ID, linked requirement/question, source locator, method, date/revision, confidence, limitations)
+
+* CP5 — Verification Analysis (Tue 1 Dec 2026)
+** TODO Consolidate traceability and verification analysis
+** TODO Produce preliminary findings and confidence classifications
+
+* CP6 — Draft Dossier (Tue 8 Dec 2026)
+** TODO Produce a complete draft dossier
+** TODO Write principal conclusions
+** TODO Prepare the presentation plan
+
+* Formative Submission Hygiene (CP1–CP6)
+Each CP submission (by 16:30 the indicated Tuesday) should include:
+** TODO Updated evidence register at each checkpoint
+** TODO Brief record of contributions and decisions at each checkpoint
+** TODO Outstanding risks at each checkpoint
+** TODO Document significant changes made in response to findings and feedback
+** TODO Explain any changes to investigation questions after approval, in the dossier
+** TODO Be ready for the tutor to ask any member to explain decisions/evidence at CP2–CP6
+
+* Technical Report — 70% (Fri 18 Dec 2026, 15:00)
+Suggested main-body length 20–30 pages excluding appendices (guidance, not a target).
+Submit one report per group. Required sections:
+** TODO Executive summary: questions, scope, main findings and conclusions
+** TODO Methodology: evidence sources, repository revision, methods, tools and limitations
+** TODO Requirements reconstruction: classifications, sources, assumptions and priorities
+** TODO UML and SysML models: required diagrams, descriptions and rationale
+** TODO Traceability: requirements, implementation, tests and finding classifications
+** TODO Quality analysis: utility tree, measures, interpretation and two quality relationships
+** TODO Evidence evaluation: principal claims, reasoning, confidence and uncertainty
+** TODO Gap analysis and conclusions: answers to investigation questions and recommendations
+** TODO AI-use declaration and appendices: reproducibility records and detailed supporting evidence
+** TODO Submit the group report by 15:00 Friday 18 December 2026
+
+* Generative AI — AIAS Level 3 (LO7)
+** TODO Check all material claims against source evidence (AI output alone does not verify)
+** TODO Write a concise AI-use declaration naming tools used
+** TODO State substantive activities supported by AI
+** TODO State how important outputs were checked
+** TODO State significant errors encountered
+** TODO Ensure every student understands and can defend the submitted work
+
+* Group Presentation — 10% (Tue 15 Dec 2026)
+30-minute slot: up to 10 min presentation + 20 min individual questioning (5 min/student).
+** TODO Prepare a presentation answering the investigation questions
+** TODO Show a small number of inspectable evidence chains
+** TODO Explain the quality relationships
+** TODO Acknowledge uncertainty
+** TODO Ensure all four members contribute to the presentation
+** TODO Do NOT reproduce the report in the slides
+** TODO Submit/make slides available to examiners before the session as directed
+
+* Individual Technical Defence — 20% (Tue 15 Dec 2026) (LO7)
+Each student may be questioned on any major part of the investigation, not only assigned tasks.
+** TODO Be able to locate and explain a requirement-to-test chain
+** TODO Be able to justify a UML/SysML modelling choice
+** TODO Be able to interpret a CK or other metric
+** TODO Be able to distinguish static evidence from runtime verification
+** TODO Be able to defend an evidence-confidence rating
+** TODO Be able to explain how AI-assisted outputs were checked
+
+* Final Check (before submission)
+** TODO The report answers four or five approved investigation questions
+** TODO All seven required modelling artefact categories are included and explained
+** TODO Requirements are classified and traced to available implementation and verification evidence
+** TODO The utility tree, relevant ISO/IEC measures and two quality relationships are addressed
+** TODO Principal conclusions use claim, evidence, reasoning and limitations, with confidence levels
+** TODO Tools, configurations and repository revision are recorded
+** TODO The AI-use declaration is included and all members can defend the investigation
+** TODO The group report is submitted by 15:00 on Friday 18 December 2026

@@ -1,0 +1,681 @@
+#+TITLE: Requirements Engineering Technical Report
+#+SUBTITLE: Investigating requirements, verification and quality in GeoModel (CERN)
+
+* Requirements Engineering Technical Report
+Investigating requirements, verification and quality in GeoModel (CERN)
+
+Module: Requirements Engineering, Block 3.2, 2026-27
+
+Group members: Julia, Rosie, Blaithin, Mikey (add full names and ID numbers)
+
+Repository: https://gitlab.cern.ch/GeoModelDev/GeoModel · Commit: [paste hash]
+
+Submission: Friday 18 December 2026, 15:00 (group target: Thursday 17 December)
+
+/How to use this template: grey italic text is guidance. Delete it once your section is written. Each section names an owner and a target length from brief section 11 (20 to 30 pages main body, excluding appendices). Use Heading styles so the Google Docs outline and table of contents keep working. Every diagram, table and metric must say which investigation question (Q1 to Q5) it helps answer./
+
+* Contents
+/In Google Docs: Insert > Table of contents, once all headings are in place./
+
+* 1. Executive summary
+*Owner: Julia · Target length: 1 page*
+
+/Write this last. State the five questions, the system and scope (GeoModelKernel and GeoModelIO at the commit above), and a one or two sentence answer to each question with its evidence level. Lead with findings, not process./
+
+| Question                   | Short answer | Main finding category                     | Evidence level |
+|----------------------------+--------------+-------------------------------------------+----------------|
+| /Q1 Persistence round trip/ | /.../        | /Implemented and verified / not verified…/ | /E2/           |
+|                            |              |                                           |                |
+|                            |              |                                           |                |
+|                            |              |                                           |                |
+|                            |              |                                           |                |
+
+* 2. Introduction and scope
+*Owner: Blaithin · Target length: 1 to 2 pages*
+
+** 2.1 The system: CERN and GeoModel
+/What GeoModel is and does, who uses it, why persistence, alignment, memory and modularity matter. Keep it short and cite the GeoModel website./
+
+CERN runs the Large Hadron Collider, and around each collision point sits a large detector made of a very large number of parts. Physics software needs an exact digital description of every part: its shape, its material and its position. Simulation, reconstruction and visualisation all rely on this description. GeoModel is a C++ toolkit, developed at CERN, for writing, storing and inspecting such detector descriptions (GeoModel, n.d.a). Its documentation links it to the ATLAS experiment, but describes the toolkit itself as experiment-agnostic.
+
+GeoModel's kernel builds the description as a graph of volumes. A logical volume combines a name, a shape and a material. Physical volumes place logical volumes in the graph, and transforms position them. Parts that repeat can be shared rather than copied, and shared objects are reference-counted, so they are deleted automatically when nothing uses them any more (GeoModel, n.d.b). Around the kernel, GeoModel provides an input/output module that saves and loads geometry using an SQLite database file, a 3D viewer (gmex), and command-line tools such as gmstatistics for memory monitoring and gmcat for assembling geometry (GeoModel, n.d.a).
+
+Four properties matter most for our investigation, because GeoModel's documentation makes explicit claims about them and other software depends on them.
+
+- *Persistence (Q1, Q4).* Every application that loads a saved geometry relies on it coming back unchanged.
+- *Alignment (Q2).* The real detector never matches the design exactly, so measured corrections must be applied. The documentation promises alignment constants "kept in cache and synchronized" (GeoModel, n.d.a).
+- *Memory use (Q4, Q5).* The documentation claims a very low memory footprint through memory-saving techniques, chiefly shared instancing and reference counting (GeoModel, n.d.a; n.d.b).
+- *Modularity (Q3, Q5).* The documentation describes the toolkit as highly modular with minimal, lightweight external dependencies, so that users need only the parts they use (GeoModel, n.d.a).
+
+These claims are the only written statements of requirements we found, which makes them our main documented requirement sources (section 4).
+
+** 2.2 Investigation questions
+/Restate Q1 to Q5 exactly as approved at checkpoint 1, with rationale. Explain any change made since approval (brief section 4)./
+
+** 2.3 System and context boundary
+/Context diagram and justification: inside the system, in the context, irrelevant environment, uncertain. Reading: Pohl and Rupp ch 2 (system and context boundaries); W2 slides./
+
+#+begin_quote
+*GeoModel: system and context boundary (Pohl and Rupp)*
+Repository snapshot 3f91ab70 · filled arrows: information flow · open grey arrows: build-time dependency
+
+[Diagram]
+
+CONTEXT BOUNDARY
+- Geometry developer
+- Our experiment programs (round-trip, geometry generator; stand-in for client role)
+- GeoModel tools (gmstatistics, gmcat)
+- GeoModel documentation (website, README)
+- GeoModelExamples (SurfAlignTestPlugin, SharedNodes)
+- SQLite3 library + geometry .db file
+- Simulation / reconstruction clients (role only, e.g. Athena, FullSimLight)
+- Concrete alignment stores (ATLAS Athena code)
+- ATLAS alignment conditions database
+- ATLAS geometry .db files on CVMFS (CI only)
+- GoogleTest + GitLab CI runners
+
+SYSTEM: GeoModel core
+- GeoModelKernel incl. GeoVAlignmentStore interface
+- GeoModelHelpers (GeoModelRead and GeoModelWrite link it publicly)
+- GeoModelIO: GeoModelDBManager, GeoModelWrite, GeoModelRead, TFPersistification, GeoModelIOHelpers (GMIO)
+- Kernel + IO test code + CMake test wiring + ReadGeoStabilityTest: verification artefacts, read in depth, excluded from CK metric populations
+
+External (used, not analysed): Eigen3 (header-only maths), GeoGenericFunctions (first-party, context lib), nlohmann_json, pthread, dl (dlopen)
+
+IRRELEVANT ENVIRONMENT (outside the context boundary): GeoModelVisualization (gmex), GeoModelG4, FullSimLight and FSL code, GeoModelXML and other GeoModelTools, other examples, ATLASExtensions, GeoModelHelpers tests, GeoModelErrorHandler, Geant4, Qt, OpenGL, HDF5, Coin/SoQt, ZLIB, CLHEP, HepMC3, Pythia
+
+Uncertain grey zone: Xerces-C (XML parser)
+
+Key:
+- Dark blue: system element (investigated in depth)
+- White: context object (interface used) (interactions not analysed)
+- Grey hatched: context object we cannot inspect (ATLAS-specific)
+- Solid filled arrow: information flow · Dashed arrow: consulted only (read, not executed)
+- Open grey arrow: core use / links (build-time dependency, not an information flow)
+- Amber dashed, on the boundary line: uncertain (grey zone between context and irrelevant environment)
+#+end_quote
+
+Pohl and Rupp (2015, p. 13) describe the system boundary as the line between a system and its environment. In their definition, the system is the part of reality that the development process can change. The context boundary then splits the environment in two: the part that influences the system's requirements, and the irrelevant part that does not (Pohl and Rupp, 2015, pp. 15–16). Our project does not develop or change GeoModel. Instead, we investigate existing software to reconstruct its requirements. We therefore adapt the definition. Our system is the code we analyse in depth. Our context is everything we rely on, or use as a source, but do not analyse.
+
+Our system is GeoModelKernel and GeoModelIO. Between them, they contain the code behind the documented claims we test: persistence (Q1, Q4), alignment (Q2) and shared instancing (Q4, Q5). GeoModelIO is made up of five libraries: GeoModelDBManager, GeoModelWrite, GeoModelRead, TFPersistification and GeoModelIOHelpers. We also include the test code for these libraries and the CMake files that build and run the tests. Q1 and Q5 need these to show what is tested. We read the tests in depth but leave them out of the CK metrics, because Q3 is about production code.
+
+GeoModelHelpers was the one element in the grey zone between the system and its context. Pohl and Rupp say this grey zone must be resolved (2015, pp. 14–15). We placed GeoModelHelpers inside the system because GeoModelRead and GeoModelWrite link to it publicly, which makes it part of what the IO code needs to work. As with every element, we analyse it only as deeply as our questions need.
+
+The context holds the stakeholders, systems and documents that shape our requirements. Two stakeholder roles use the system's interfaces. The geometry developer builds geometry trees, and client applications, such as simulation and reconstruction, load them. Our own experiment programs stand in for the client role. The GeoModel documentation (the website and README) is in the context because it is the source of the claims we test. GeoModelExamples is also in the context. We read the examples to see how alignment and sharing are meant to be used, but we do not run or analyse them.
+
+The system relies on several libraries that it uses but does not own. SQLite3 stores the geometry in a .db file. Eigen3 provides the maths for transforms. GeoGenericFunctions is a separate first-party library used by serial transformers. GeoModelHelpers links nlohmann_json and pthread privately, so only Helpers depends on them. GeoModelKernel's plugin loader uses the dl library to load geometry plugins. We treat the behaviour of all these libraries as given. Two GeoModel tools are in the context because we use them as instruments: gmstatistics reports the memory used while a geometry is built, and gmcat combines geometry plugins into a .db file. GoogleTest and the GitLab CI runners are also in the context, as the project's own setup for building and running its tests.
+
+Three context elements are specific to ATLAS, and we cannot inspect them. They are the concrete alignment stores in ATLAS's Athena code, the ATLAS alignment conditions database, and the ATLAS geometry .db files that one test (ReadGeoStabilityTest) reads in CI. They stay in the context because the system connects to them directly or through the alignment stores. They stay out of the system because they belong to one experiment, whereas GeoModel describes itself as experiment-agnostic (GeoModel, n.d.a). We searched the whole repository at commit 3f91ab70 for any class that inherits from the GeoVAlignmentStore interface and found none. We also checked all 59 places where the name appears in the source code. They are the interface's own definition, forward declarations, include lines, function parameters and stored pointers, and none of them is an implementation (evidence register C-01). Any limit on verifying Q2's "synchronized" claim therefore comes from the evidence available, not from our boundary.
+
+Applications built on top of the core are in the irrelevant environment. These include GeoModelVisualization (gmex), GeoModelG4, FullSimLight and GeoModelXML. Their code does not influence the requirements we reconstruct, so they appear only through the generic client role. The same applies to large frameworks such as Geant4 and Qt, whose behaviour belongs to other projects, not to GeoModel. One element is uncertain: Xerces-C. The top-level CMake file requires it when the project is configured, but we found no core code that uses it (evidence register C-03). Pohl and Rupp note that the grey zone between the context and the irrelevant environment does not need to be fully resolved (2015, pp. 16–17). We therefore leave Xerces-C in that grey zone and record it as uncertain.
+
+* 3. Methodology
+*Owner: Mikey · Target length: 2 to 3 pages*
+
+** 3.1 Evidence sources
+/Documentation (URLs), source code, SQLite schema, tests, static analysis, experiments. Say which question each source serves./
+
+Static analysis with Understand of GeoModelKernel, GeoModelHelpers and the five GeoModelIO libraries at commit 3f91ab70 (serves Q3 and Q5).
+
+** 3.2 Reproducibility record
+
+| Item              | Value    |
+|-------------------+----------|
+| /Repository commit/ | /[hash]/ |
+|                   |          |
+|                   |          |
+|                   |          |
+|                   |          |
+|                   |          |
+|                   |          |
+|                   |          |
+
+/{This is how to reproduce my part-rosie}/
+
+| Item                     | Value                                                                                                                                                                 |
+|--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| /Purpose/                | /Q2 alignment experiment (=align_test=), run by Rosie/                                                                                                                 |
+| /Date of run/            | /14 December 2026/                                                                                                                                                     |
+| /Repository commit/      | /3f91ab70fff7520caf4654d5f3e7f8e4a3e9ee8d/                                                                                                                            |
+| /Environment/            | /WSL 2 on Windows (WSL version 3.0.5.0); Ubuntu 24.04.1 LTS, Linux kernel 6.18.58.1-microsoft-standard-WSL2/                                                           |
+| /Compiler / CMake/       | /g++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0; CMake 3.28.3/                                                                                                            |
+| /Eigen/                  | /3.4.0/                                                                                                                                                                |
+| /Build of the kernel/    | /=cmake -S ~/GeoModel -B ~/geomodel-build-align -DCMAKE_BUILD_TYPE=Release=, then =cmake --build ~/geomodel-build-align --target GeoModelKernel -j4= (only GeoModelKernel and GeoGenericFunctions are built)/ |
+| /Experiment compile and run/ | /=cd ~/q2 && bash run_align_test.sh ~/GeoModel= (script and source in Appendix D)/                                                                                 |
+| /Result/                 | /ALL CHECKS PASSED (0 failures); B3 reports 11 (stale cached position in store mode)/                                                                                  |
+| /Output file/            | /=align_test_output_20261214.txt=, in Appendix D/                                                                                                                      |
+
+/[Note from Bláithín: the rows below cover the static analysis set-up for Q3 and Q5 (Understand, run in WSL Ubuntu on my laptop). They are separate from the build and experiment environment Mikey used for Q1 and Q4, so the compiler and CMake versions here may differ from his. He can merge/ reorder when he has his]/
+
+| Item                                             | Value                                                                                                                                                                                                                 |
+|--------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Repository commit                                | 3f91ab70fff7520caf4654d5f3e7f8e4a3e9ee8d                                                                                                                                                                              |
+| Static analysis environment                      | WSL 2 on Windows, Ubuntu [version from 26.04]                                                                                                                                                                         |
+| Compiler / CMake (used only to generate the compilation database) | g++ 15.2.0, CMake 4.2.3                                                                                                                                                                              |
+| Compilation database                             | =cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Release= (configure only, no build); 189 compile commands, all =-std=c++20=                                                                 |
+| Static analysis tool                             | Understand Educational 8.1, build 1270 (Linux 64-bit)                                                                                                                                                                 |
+| Understand parser settings                       | C++ Strict parser; project created by importing compile_commands.json; C++20 set at project level; include paths added for repository header folders and /usr/include/eigen3; CodeCheck background checks off          |
+| Files added by hand                              | Header folders of GeoModelKernel, GeoModelHelpers, GeoModelDBManager, GeoModelRead, GeoModelWrite and TFPersistification (headers not included by any compiled file were otherwise left out); GeoModelIOHelpers/GMIO.h (header-only library). GMTests_IO.h excluded as test-support code. |
+| Analysis result                                  | 409 files, 317 classes; parse accuracy [100%], [0] errors, [0] warnings                                                                                                                                               |
+| Metrics export                                   | Metrics → Export Metrics: CountClassCoupled, CountDeclMethod, SumCyclomatic, MaxInheritanceTree, CountClassDerived, CountDeclMethodAll, PercentLackOfCohesion, CountLineCode, Cyclomatic, MaxCyclomatic; "Show Declared In File" = Relative Name; "Show Function Parameter Types" on |
+| Date of analysis                                 | 13 December 2026                                                                                                                                                                                                      |
+
+/Rows to fill: commit hash and date, OS and WSL version, compiler and version, CMake version and options, build type, Understand version and settings, SonarQube/DV8 versions, hardware for experiments./
+
+** 3.3 Methods per question
+
+| Question | Methods                                                                                                                                                     | Tools                                       | Main limitation                                                                                                                                 |
+|----------+------------------------------------------------------------------------------------------------------------------------------------------------------------+---------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------|
+| /Q1/     | /Requirement reconstruction, trace table, round-trip experiment/                                                                                           | /grep, sqlite3, C++ test program/           | /Most requirements inferred/                                                                                                                     |
+|          |                                                                                                                                                            |                                             |                                                                                                                                                 |
+| Q3       | CK metrics at class level; cyclomatic complexity at function level (ISO 25023 MMo-2-S); declared vs actual dependency comparison (MMo-1-G); coverage check of analysed files against git | Understand 8.1 (Strict parser), git grep, CMake | Static analysis only. RFC and LCOM are tool approximations of the original CK definitions, and C++ templates can blur coupling counts.           |
+|          |                                                                                                                                                            |                                             |                                                                                                                                                 |
+|          |                                                                                                                                                            |                                             |                                                                                                                                                 |
+
+** 3.4 Use of generative AI (AIAS Level 3)
+/Brief summary here; the full declaration is in section 10./
+
+* 4. Requirements reconstruction
+*Owner: Julia (everyone adds rows for their question) · Target length: 3 pages*
+
+/Classify each requirement as business, stakeholder, functional, quality, constraint or data, and as documented, inferred or proposed. Never present an inferred requirement as a confirmed stakeholder need (brief section 5). Readings: Pohl and Rupp 1.4 to 1.5 (types), 3.1 (sources), 4.6 (quality criteria), 5.2 (templates), 8.1 (attributes); W3 slides (EARS)./
+
+** 4.1 Approach and sources
+Pohl and Rupp (2015) distinguish three categories of requirement sources being stakeholders, documents and systems in operation. As direct access to GeoModel's stakeholders was not possible within the scope of this research, requirements were elicited from the two remaining categories. Documented requirements (R-D), were taken from the GeoModel website. System in operation or inferred requirements were reconstructed using source code (R-P), the SQLite database schema (R-S) and unit tests (R-T). In line with Farley (2021 tests were treated as executable specifications.
+
+| Source                              | Prefix | Count | Where in the code                                                            |
+|-------------------------------------+--------+-------+------------------------------------------------------------------------------|
+| Documented: GeoModel website        | R-D    | 20    | geomodel.web.cern.ch: Home and Kernel overview pages                         |
+| Inferred: Save and Load source code | R-P    | 11    | GeoModelIO/ GeoModelRead, GeoModelWrite                                      |
+| Inferred & Proposed: Database schema | R-S   | 6     | GeoModeIO/ GeoModelDBManager/ src/GMDBManager.cpp                           |
+| Inferred: Unit tests                | R-T    | 8     | GeoModelIO/ GeoModelDBManager/ tests, GeoModelIO/ GeoModelIOHelpers/ tests   |
+| Total                               |        | 45    |                                                                              |
+
+Every requirement was written using the EARS templates (Mavin et al. 2009) and subsequently checked against the quality criteria for individual requirements described by Pohl and Rupp (2015) which warn that "when" is ambiguous Due to this, "when" is used solely for one-off events and "If.. Then" for conditions. Each requirement is classified as function, quality or constraint (Pohl and Rupp, 2015) and mapped to the investigation question it provides evidence for. Quality requirements are named using the ISO/IEC 25010 product quality model (ISO/IEC, 2023).
+
+** 4.2 Requirements register
+
+Table 4.1: Requirements register
+
+| ID    | Requirement (EARS)                                                                                              | Status     | Source                                      | Type                           | Q      | Priority    | Verified by                                                        |
+|-------+----------------------------------------------------------------------------------------------------------------+------------+---------------------------------------------+--------------------------------+--------+-------------+--------------------------------------------------------------------|
+| R-D01 | The GeoModel Kernel shall provide a shape class for each geometric primitive needed to describe a detector's geometry. | Documented | Website: (Home, Features)                   | Functional                     | Q1     | Basic       | Test: GeoModelKernel/tests/ testGeoShapes.cxx; IO tests under R-P03 |
+| R-D02 | The GeoModel Kernel shall provide node types from which a detector tree can be built.                          | Documented | Website: (Home, Features)                   | Functional                     | Q1     | Basic       | Test: testGeoGraphNode.cxx; testGeoVolumeCursor.cxx                 |
+| R-D03a | Where the I/O module is used, WriteGeoModel shall write the complete detector geometry tree to an SQLite database file. | Documented | Website: (Home, intro)                | Functional                     | Q1     | Basic       | Test: GMTests_IO.h:153 runAllTests()                               |
+| R-D03b | Where the I/O module is used, ReadGeoModel shall rebuild the detector geometry tree from an SQLite database file written by WriteGeoModel. | Documented | Website: (Home, intro. Same quote as R-D03a) | Functional     | Q1     | Basic       | Test: runAllTests(); test_childVolumeReadWrite.cxx                 |
+| R-D04 | Where the I/O module is used, GeoModel shall store the geometry in an SQLite database file.                    | Documented | Website: (Home, External dependencies)      | Constraint                     | Q1, Q3 | Basic       | Inspection: GeoModelDBManager/ CMakeLists.txt:15 (links SQLite3)   |
+| R-D05 | When a geometry is written to file, GeoModel shall compute the volume of every shape, including Boolean shapes, and store it in the file. | Documented | Website: (Home, Volume computation) | Functional     | Q1     | Excitement  | *Test (partial): computing in testGeoShapes.cxx:351; storing in the file: GAP* |
+| R-D06 | The GeoModel Kernel shall keep the memory used by the reference detector description below [X MB, to be set from the gmstatistics run]. | Documented | Website: (Home, intro) | Quality (performance efficiency) | Q4, Q5 | Performance | Analysis: gmstatistics run on the reference geometry (to do)       |
+| R-D07 | The GeoModel Kernel shall allow one object to be placed at more than one position in the detector tree.        | Documented | Website: (Kernel overview)                  | Functional                     | Q4, Q5 | Performance | Test: test_childVolumeReadWrite.cxx:287, 309, 333, 360            |
+| R-D08 | When an object's reference count reaches zero, the GeoModel Kernel shall delete that object.                   | Documented | Website: (Kernel overview)                  | Functional                     | Q5     | Basic       | Test: testRCBase.cxx; testGeoIntrusivePtr.cxx                     |
+| R-D09 | When a physical volume is placed inside another physical volume, the GeoModel Kernel shall increase the placed volume's reference count by one. | Documented | Website: (Kernel overview) | Functional | Q5     | Basic       | Test: testRCBase.cxx                                              |
+| R-D10 | The GeoModel Kernel and the GeoModelIO modules shall use no external libraries other than Eigen3 and SQLite3.  | Documented | Website: (Home, intro)                      | Constraint                     | Q3     | Basic       | Inspection: GeoModelKernel/ CMakeLists.txt:5; GeoModelDBManager/ CMakeLists.txt:15 |
+| R-D11 | GeoModel shall let a user build and link only the modules they use, without bringing in the external dependencies of any other module. | Documented | Website: (Home, intro) | Quality (maintainability) | Q3 | Performance | Inspection: Each module's CMakeLists.txt                          |
+| R-D12 | The GeoModel Kernel shall hold several sets of alignment constants in cache and keep each set consistent with its alignable transform. | Documented | Website: (Home, Features) | Functional | Q2 | Basic | *GAP: no kernel or IO test calls setDelta*                        |
+| R-D13 | When an alignment delta is applied to an alignable transform, the GeoModel Kernel shall move every volume beneath that transform by that delta. | Documented | Website: (Kernel overview) | Functional | Q2 | Basic | *GAP: no kernel or IO test calls setDelta*                        |
+| R-D14 | When an alignment delta is applied to an alignable transform, the GeoModel Kernel shall clear the absolute-location caches of all full physical volumes beneath it. | Documented | Website: (Kernel overview) | Functional | Q2 | Basic | *GAP: testGeoClearAbsPosAction.cxx only checks the action cannot be copied* |
+| R-D15 | Each full physical volume shall cache its position relative to the world volume.                               | Documented | Website: (Kernel overview)                  | Functional                     | Q2     | Performance | *GAP: used only in passing in testGeoIntrusivePtr.cxx*             |
+| R-D16 | While time-dependent alignments are applied, the GeoModel Kernel shall keep detector-specific geometry services consistent with the raw geometry. | Documented | Website: (Kernel overview) | Functional | Q2 | Basic | *GAP: needs a test with time-dependent alignment*                 |
+| R-D17 | If no name tag precedes a volume, then the GeoModel Kernel shall name that volume "ANON".                      | Documented | Website: (Kernel overview)                  | Functional                     | Q1     | Basic       | Test: testGeoVolumeCursor.cxx                                     |
+| R-D18 | When a GeoNameTag or GeoSerialDenominator is added before a volume, the GeoModel Kernel shall name the next volume from it. | Documented | Website: (Kernel overview)      | Functional                     | Q1     | Basic       | Test: testGeoVolumeCursor.cxx; test_childVolumeReadWrite.cxx:192  |
+| R-D19 | GeoModel shall provide a tool (gmstatistics) that reports the memory used by a geometry.                       | Documented | Website: (Home, Overview)                   | Functional                     | Q4     | Performance | Demonstration: Run gmstatistics on the reference geometry (to do) |
+| R-P01 | When a database is read, ReadGeoModel shall restore every chemical element with its name, symbol, atomic number and atomic mass. | Inferred | Code: ReadGeoModel.cpp:434 buildAllElements() | Functional | Q1 | Basic | Test: test_BasicVolumeReadWrite.cxx:206-209; test_MaterialReadWrite.cxx:173-176 |
+| R-P02 | When a database is read, ReadGeoModel shall restore every material with its name, its density and the mass fraction of each element. | Inferred | Code: ReadGeoModel.cpp:462 buildAllMaterials() | Functional | Q1 | Basic | Test: test_MaterialReadWrite.cxx:164-177                          |
+| R-P03 | When a database is read, ReadGeoModel shall restore every shape with all its parameters, for each of the 15 primitive and 4 Boolean shape types. | Inferred | Code: ReadGeoModel.cpp:216-246 loadDB(); BuildGeoShapes_*.cpp | Functional | Q1 | Basic | Test: test_BasicVolumeReadWrite.cxx:198; test_io_UnidentifiedShape.cxx |
+| R-P04 | When a database is read, ReadGeoModel shall restore every logical volume with its name, its shape and its material. | Inferred | Code: ReadGeoModel.cpp:544 buildAllLogVols() | Functional | Q1 | Basic | Test: test_BasicVolumeReadWrite.cxx:191-192                       |
+| R-P05 | When a database is read, ReadGeoModel shall restore every parent-child link in its original order, so that the reloaded tree matches the written tree. | Inferred | Code: ReadGeoModel.cpp:788 connectNodes(), 885 processParentChild() | Functional | Q1 | Basic | Test: test_childVolumeReadWrite.cxx:158-217; runAllTests()        |
+| R-P06 | When a database is read, ReadGeoModel shall restore every transform and alignable transform with its rotation and translation. | Inferred | Code: ReadGeoModel.cpp:715 buildAllTransforms(), 707 buildAllAlignableTransforms() | Functional | Q1, Q2 | Basic | Test: test_childVolumeReadWrite.cxx:169 |
+| R-P07 | When an alignable transform is written, WriteGeoModel shall store its default transform, without any alignment delta. | Inferred | Code: WriteGeoModel.cpp:858-866 getDefTransform() and comment; change log lines 22-23; schema has no delta column (GMDBManager.cpp:891) | Functional | Q1, Q2 | Basic | *GAP: proposed test: apply a delta, write, read, check the delta is gone* |
+| R-P08 | When a database is read, ReadGeoModel shall restore every name tag and serial denominator, so that each volume has the same name as before it was written. | Inferred | Code: ReadGeoModel.cpp:414 buildAllNameTags(), 349 buildAllSerialDenominators() | Functional | Q1 | Basic | Test: test_childVolumeReadWrite.cxx:192 |
+| R-P09 | When a database is read, ReadGeoModel shall restore each object that was shared in the written tree as a single object referenced from every place it was used. | Inferred | Code: ID-keyed maps in every getBuilt…(), ReadGeoModel.cpp:973-1001 | Functional | Q1, Q4 | Performance | Test: test_childVolumeReadWrite.cxx:287, 309, 333, 360 |
+| R-P10 | When a database is read, ReadGeoModel shall restore every serial transformer with its placement function, its volume and its number of copies. | Inferred | Code: ReadGeoModel.cpp:755 buildAllSerialTransformers() | Functional | Q1, Q4 | Performance | Test: test_childVolumeReadWrite.cxx:410; test_io_shared_serialtransformers.cxx |
+| R-P11 | If the database is not open when the geometry is built, then ReadGeoModel shall stop and report an error.      | Inferred   | Code: ReadGeoModel.cpp:264-270 assembleWorld() | Functional                 | Q1, Q5 | Basic       | Test (partial): only one layer down, via R-T01                    |
+| R-S01 | When a database is created, GMDBManager shall store the database format version in it.                         | Inferred   | Schema: GMDBManager.cpp:51 ("1.0.0"), 469; table at 586 | Functional          | Q1     | Basic       | Test: testGMDBManager.cxx:195 (dbversion table layout)            |
+| R-S02 | If the format version of a database being read is not supported, then ReadGeoModel shall stop and report an error. | Proposed | Proposed: nothing in GeoModelRead/src reads the version | Functional | Q1, Q3 | Basic | *GAP: not implemented*                                            |
+| R-S03 | If a logical volume has no shape or no material, then the database shall reject that logical volume.           | Inferred   | Schema: LogVols, GMDBManager.cpp:625-630 (not null) | Functional              | Q1     | Basic       | Test: testGMDBManager.cxx:195; testGMSQLiteConnection.cxx:241     |
+| R-S04 | If a parent-child link has no child, child table or child copy number, then the database shall reject that link. | Inferred | Schema: ChildrenPositions, GMDBManager.cpp:595-605 (not null, linked to GeoNodesTypes) | Functional | Q1 | Basic | Test: testGMDBManager.cxx:195; testGMSQLiteConnection.cxx:241     |
+| R-S05 | When a full physical volume or alignable transform is published under a key, GeoModelIO shall store the key with the node, so that the node can be found by that key after reading. | Inferred | Schema: GMDBManager.cpp:515-533 (Published… tables); ReadGeoModel.h:110 getPublishedNodes() | Functional | Q1, Q2 | Basic | *GAP: testGeoPublisher.cxx covers in-memory publishing only* |
+| R-S06 | When a shape is written, WriteGeoModel shall store -1 as its volume until the volume tool replaces it with the computed value. | Inferred | Schema and code: computedVolume column in every Shapes_* table; WriteGeoModel.cpp:1065-1070 | Functional | Q1 | n/a | *GAP* |
+| R-T01 | If the database file does not exist and creating it was not requested, then GMSQLiteConnection shall stop and report an error. | Inferred | Test: testGMSQLiteConnection.cxx:39 OpeningInexistentDbThrows | Functional | Q1 | Basic | Test: same as source |
+| R-T02 | If records are written to a table that does not exist, then GMDBManager shall stop and report an error.        | Inferred   | Test: testGMDBManager.cxx:348, 401                     | Functional             | Q1     | Basic       | Test: same as source                                             |
+| R-T03 | If a record has fewer values than its table has columns, then GMDBManager shall stop and report an error.      | Inferred   | Test: testGMDBManager.cxx:357, 410                     | Functional             | Q1     | Basic       | Test: same as source                                             |
+| R-T04 | If an empty list of records is written, then GMDBManager shall write nothing and report that nothing was written. | Inferred | Test: testGMDBManager.cxx:366, 419                     | Functional             | Q1     | Basic       | Test: same as source                                             |
+| R-T05 | When a new database is initialised, GMDBManager shall create every default table with its expected columns.    | Inferred   | Test: testGMDBManager.cxx:134, 195                     | Functional             | Q1     | Basic       | Test: same as source                                             |
+| R-T06 | When a table is created, GMSQLiteConnection shall keep the not-null rules and links to other tables given for its columns. | Inferred | Test: testGMSQLiteConnection.cxx:241            | Functional             | Q1     | Basic       | Test: same as source                                             |
+| R-T07 | When more rows are written in one call than fit in one insert batch, GMSQLiteConnection shall store every row and read each one back unchanged. | Inferred | Test: testGMSQLiteConnection.cxx:270 LargeDataSet | Functional | Q4 | Performance | Test: same as source                                     |
+| R-T08 | While IDs are being added from several threads at once, the ID map shall store each entry exactly once.        | Inferred   | Test: test_GeoIdMap.cxx:31, 55, 76                    | Functional             | Q4     | Performance | Test: same as source                                             |
+
+** 4.3 Assumptions, priorities and limitations
+/How priorities were set without stakeholders; which quality criteria (e.g. 'agreed') could not be met and why./
+
+* 5. UML and SysML models
+*Owner: Julia, Rosie, Blaithin · Target length: 6 to 8 pages*
+
+/For every diagram: purpose, the question it serves, the evidence behind it, why this diagram type, and which elements are inferred (brief section 5). Models must be consistent with the evidence. Readings: Fowler (UML Distilled); Friedenthal and Steiner (SysML); W6 slides./
+
+** 5.1 Use case diagram and descriptions
+*Owner: Julia · Target length: about 1 page*
+
+/Fowler ch 9; Pohl and Rupp 6.3. Include two descriptions (Save geometry, Load geometry) with actor, trigger, preconditions, main flow, alternative flows, postconditions and linked requirement IDs./
+
+[Insert diagram]
+
+** 5.2 UML model (package) diagram
+*Owner: Rosie · Target length: about 1 page*
+
+/Fowler ch 7. Separate the conceptual requirements model from the code structure; show «trace» links./
+
+[Insert diagram]
+
+** 5.3 UML information flow diagram
+*Owner: Rosie · Target length: about 1 page*
+
+/Information items and conveyed classifiers for the round trip; explain how the flow relates to components./
+
+[Insert diagram]
+
+** 5.4 UML component diagram
+*Owner: Blaithin · Target length: about 1 page*
+
+*Purpose and question.* The component diagram answers part of Q3: is GeoModel's core really "modular, with minimal dependencies"? It shows the software components inside our system boundary (section 2.3), what each one provides, what each one needs, and whether the build files declare those needs accurately.
+
+*Notation and why this diagram type.* Fowler describes a component as a physical module of code, and dependencies between components as showing how a change in one component may force changes in another (Fowler, 2004, ch. 14 . That is exactly the property behind a modularity claim, so a component diagram is the right level. A package diagram (section 5.2) shows the logical grouping of the requirements and code, and a class diagram would mean drawing all 269 in-scope classes. Van Vliet defines a software component as having explicit dependencies through provided and required interfaces (van Vliet, 2008, s. 18.2), and shows them in UML with ball-and-socket notation (s. 10.3.5). Each component in our diagram is one CMake library target. C++ has no formal interface construct, so we treat each library's public header folder as its provided interface (the circle). Each dashed «use» arrow is a required dependency on that interface. This mapping is our modelling choice, not something GeoModel documents.
+
+*Evidence.* Every arrow is backed by two pieces of evidence (locator table): the =target_link_libraries= line in the library's CMake file, which shows what is declared, and an =#include= line, which shows what is used. Understand's file-dependency export gives the number of references between each pair of libraries. All evidence is from commit 3f91ab70, and the commands are in Appendix D.
+
+*What it shows.* The structure is layered and has no cycles. GeoModelKernel depends on none of the other six in-scope libraries, only on Eigen3, dl and GeoGenericFunctions. GeoModelIOHelpers sits at the top. SQLite3 is used only by GeoModelDBManager, which keeps the database hidden from the rest of the code. Of the 25 dependencies, 16 are declared exactly as the code uses them. Five have a visibility mismatch: a library is declared PUBLIC but used only privately (D6, D10, D11), or declared PRIVATE but exposed in public headers (D16, E5). Four are used in the code but not declared directly (D3, D4, E3, E7). Section 7.2 interprets these results for maintainability.
+
+*What is inferred.* The interface names and the "public header = provided interface" mapping are ours. The status of each arrow comes from a text search of =#include= lines and CMake files, not from a full semantic analysis. The visibility rule (an include in a public header needs PUBLIC; one only in .cpp files can be PRIVATE) is our heuristic. The two undeclared thread dependencies (E3, E7) may cause no build problem in practice, because recent versions of the Linux C library include the thread functions by default. GeoModelIOHelpers is declared as a SHARED library in CMake although it contains only a header file.
+
+#+begin_quote
+*GeoModel: UML component diagram (system boundary from section 2.3)*
+Commit 3f91ab70 · components = CMake library targets · dashed arrows = «use» dependencies · IDs refer to the locator table
+
+[Diagram]
+
+SYSTEM: GeoModel core
+- «component» GeoModelIOHelpers (header-only, GMIO.h, GeoModelIO::IO (saveToDB, loadDB)) — interface GMIO
+- «component» GeoModelRead (ReadGeoModel, BuildGeoShapes) — interface ReadGeoModel
+- «component» GeoModelWrite (WriteGeoModel) — interface WriteGeoModel
+- «component» GeoModelHelpers (GeoXDeDuplicator, ThreadPool, MaterialManager, outers) — interface Helpers API
+- «component» TFPersistification (TransFunctionPersistifier, TransFunctionInterpreter) — interface TF API
+- «component» GeoModelDBManager (GMDBManager) — interface GMDBManager
+- «component» GeoModelKernel (GeoVPhysVol, GeoShape, GeoLogVol, GeoMaterial, GeoTransform, GeoIntrusivePtr, GeoVAlignmentStore) — interface Kernel API
+
+External: «external» SQLite3 (database engine); «external» nlohmann_json (JSON parsing); «external» Threads (pthread); «external» Eigen3 (linear algebra); «external» dl (dlopen plugins); «external» GeoGenericFunctions (first-party, context)
+
+Key:
+- - - → Declared in CMake and used in code; visibility (PUBLIC/PRIVATE) matches use
+- - -→ Declared and used, but CMake visibility does not match how the code uses it
+- - -→ Used in code, but not declared directly in this component's CMake file
+- Provided interface (the component's public headers)
+- Xerces-C not shown: required by the top-level CMake file, no component uses it (C-03)
+- Test code, examples and the unbuilt WriteGeoModelAction.h.oldSqlite are excluded
+#+end_quote
+
+All paths start from the repository root at commit 3f91ab70. "Refs" is the number of references Understand counted between the two libraries (from =deps.csv=).
+
+| ID  | From → To                        | Declared (CMake)                                          | Used (example =#include=)                                       | Refs | Status                                                           |
+|-----+----------------------------------+----------------------------------------------------------+----------------------------------------------------------------+------+------------------------------------------------------------------|
+| D1  | IOHelpers → Read                 | GeoModelIO/GeoModelIOHelpers/ CMakeLists.txt:13–14 (PUBLIC) | GeoModelIO/GeoModelIOHelpers/ GeoModelIOHelpers/GMIO.h:22      | 7    | Consistent                                                       |
+| D2  | IOHelpers → Write                | GeoModelIO/GeoModelIOHelpers/ CMakeLists.txt:13–14 (PUBLIC) | GMIO.h:23                                                      | 40   | Consistent                                                       |
+| D3  | IOHelpers → DBManager            | Not declared                                             | GMIO.h:21                                                       | 23   | *Undeclared*: only reachable through Read's and Write's PUBLIC links |
+| D4  | IOHelpers → Kernel               | Not declared                                             | GMIO.h:27 (21 include lines)                                    | 44   | *Undeclared*: only reachable through Read's and Write's PUBLIC links |
+| D5  | Read → DBManager                 | GeoModelIO/GeoModelRead/ CMakeLists.txt:14–15 (PUBLIC)   | GeoModelIO/GeoModelRead/ GeoModelRead/ReadGeoModel.h:40        | 38   | Consistent                                                       |
+| D6  | Read → TFPersistiation           | GeoModelRead/CMakeLists.txt:14–15 (PUBLIC)               | GeoModelIO/GeoModelRead/src/ ReadGeoModel.cpp:65               | 5    | *Visibility*: PUBLIC, but used only in a .cpp file               |
+| D7  | Read → Helpers                   | GeoModelRead/CMakeLists.txt:14–15 (PUBLIC)               | GeoModelRead/GeoModelRead/ BuildGeoVSurface.h:17               | 307  | Consistent                                                       |
+| D8  | Read → Kernel                    | GeoModelRead/CMakeLists.txt:14–15 (PUBLIC)               | GeoModelRead/GeoModelRead/ BuildGeoShapes.h:16                 | 355  | Consistent                                                       |
+| D9  | Write → DBManager                | GeoModelIO/GeoModelWrite/ CMakeLists.txt:9–10 (PUBLIC)   | GeoModelIO/GeoModelWrite/ GeoModelWrite/WriteGeoModel.h:39     | 57   | Consistent                                                       |
+| D10 | Write → TFPersistiation          | GeoModelWrite/CMakeLists.txt:9–10 (PUBLIC)               | GeoModelIO/GeoModelWrite/src/ WriteGeoModel.cpp:43             | 7    | *Visibility*: PUBLIC, but used only in a .cpp file               |
+| D11 | Write → Helpers                  | GeoModelWrite/CMakeLists.txt:9–10 (PUBLIC)               | WriteGeoModel.cpp:78                                            | 34   | *Visibility*: PUBLIC, but used only in a .cpp file               |
+| D12 | Write → Kernel                   | GeoModelWrite/CMakeLists.txt:9–10 (PUBLIC)               | WriteGeoModel.h:40                                             | 340  | Consistent                                                       |
+| D13 | DBManager → Helpers              | GeoModelIO/GeoModelDBManager/ CMakeLists.txt:18–20 (PRIVATE) | GeoModelIO/GeoModelDBManager/ src/GMDBManager.cpp:29        | 25   | Consistent                                                       |
+| D14 | DBManager → Kernel               | GeoModelDBManager/ CMakeLists.txt:18–20 (PUBLIC)         | GeoModelIO/GeoModelDBManager/ GeoModelDBManager.h:21          | 4    | Consistent                                                       |
+| D15 | TFPersistiation → Kernel         | TFPersistification/CMakeLists.txt:9–10 (PUBLIC)          | GeoModelIO/TFPersistification/ TFPersistification/TransFunctionReader.h:4 | 38 | Consistent                                               |
+| D16 | Helpers → Kernel                 | GeoModelCore/GeoModelHelpers/ CMakeLists.txt:10 (PRIVATE) | GeoModelCore/GeoModelHelpers/ GeoModelHelpers/GeoDeDuplicator.h:7 | 983 | *Visibility*: PRIVATE, but 36 of its 87 include lines are in public headers |
+| D17 | Kernel → GeoGenericFunctions     | GeoModelCore/GeoModelKernel/ CMakeLists.txt:9–10 (PUBLIC) | GeoModelCore/GeoModelKernel/ GeoModelKernel/GeoXF.h:13         | 10   | Consistent                                                       |
+| D18 | TFPersistiation → GeoGenericFunctions | TFPersistification/CMakeLists.txt:9–10 (PUBLIC)     | TFPersistification/TFPersistification/ ACosIO.h:7              | 178  | Consistent                                                       |
+| E1  | Kernel → Eigen3                  | GeoModelKernel/CMakeLists.txt:9 (PUBLIC)                 | GeoModelKernel/GeoModelKernel/ GeoDefinitions.h:12            | —    | Consistent                                                       |
+| E2  | Kernel → dl                      | GeoModelKernel/CMakeLists.txt:10 (PUBLIC)                | GeoModelKernel/GeoModelKernel/ GeoPluginLoader.h:10          | —    | Consistent                                                       |
+| E3  | Kernel → Threads                 | Not declared                                             | GeoModelKernel/GeoModelKernel/ GeoLogVol.h:19 (=<thread>=)    | —    | *Undeclared*                                                     |
+| E4  | Helpers → nlohmann_json          | GeoModelHelpers/CMakeLists.txt:10 (PRIVATE)              | GeoModelCore/GeoModelHelpers/ src/JsonMaterialManager.cxx:6   | —    | Consistent                                                       |
+| E5  | Helpers → Threads                | GeoModelHelpers/CMakeLists.txt:10 (PRIVATE, pthread)     | GeoModelHelpers/GeoModelHelpers/ ThreadPool.h:7 (=<thread>=)  | —    | *Visibility*: PRIVATE, but used in public headers                |
+| E6  | DBManager → SQLite3              | GeoModelDBManager/ CMakeLists.txt:20 (PRIVATE)           | GeoModelDBManager/src/ GMDBManager.cpp:32                     | —    | Consistent                                                       |
+| E7  | Read → Threads                   | Not declared                                             | GeoModelIO/GeoModelRead/src/ guardedPrint.h:7 (=<thread>=)    | —    | *Undeclared*                                                     |
+
+Sources: cmake_links.txt, includes_internal.txt, includes_external.txt and deps.csv (Appendix D). Test code, examples, util/ReadStabilityTest.cxx, GMTests_IO.h and the unbuilt file WriteGeoModelAction.h.oldSqlite are excluded.
+
+** 5.5 SysML requirements diagram
+*Owner: Julia · Target length: about 1 page*
+
+/Friedenthal and Steiner ch 13. Containment, deriveReqt, refine, satisfy, verify; missing verify links shown as gaps./
+
+[Insert diagram]
+
+** 5.6 UML state diagram: alignment behaviour
+*Owner: Rosie · Target length: about 1 page*
+
+/Fowler ch 10. Justify why a state diagram suits the behavioural perspective./
+
+[Insert diagram]
+
+* 6. Traceability
+*Owner: Julia (Q1), Rosie (Q2) · Target length: 3 pages*
+
+/Chain: Requirement → Model → Implementation → Test or verification evidence → Finding (brief section 6). Locators must let another engineer find the evidence. Record the exact search when nothing is found. Reading: Pohl and Rupp 8.4 (traceability)./
+
+| Req ID | Model element                    | Code locator                                   | Test / search result | Finding                   | Evidence level | Limitation                |
+|--------+----------------------------------+------------------------------------------------+----------------------+---------------------------+----------------+---------------------------|
+| /R-P02/ | /UC Load geometry; SysML R-P02/ | /GeoModelIO/.../ ReadGeoModel. cpp:function:line/ | /test name / 'grep … : none'/ | /Implemented but not verified/ | /E2/      | /Repo only, not ATLAS CI/ |
+|        |                                  |                                                |                      |                           |                |                           |
+|        |                                  |                                                |                      |                           |                |                           |
+|        |                                  |                                                |                      |                           |                |                           |
+
+** 6.1 Q1: persistence round-trip experiment
+*Owner: Mikey (program), Julia (analysis) · Target length: 1 page*
+
+/Test geometry, procedure, comparison method, result (diff), what it shows and what it doesn't./
+
+** 6.2 Q2: alignment sub-requirements
+*Owner: Rosie · Target length: 1 page*
+
+/Store, cache, invalidate, synchronise: finding for each, and comparison of the documented requirement with inferred ones./
+
+** 6.3 Implementation and verification gaps
+/Discuss implementation gaps, verification gaps and limits of the search separately (brief section 6)./
+
+* 7. Quality analysis
+*Owner: Blaithin, Rosie, Mikey · Target length: 5 pages*
+
+/Use ISO/IEC 25010:2023 for characteristics and ISO/IEC 25023:2016 for measures. Define scalability operationally; it is a sub-characteristic of Flexibility in 25010:2023, not top level. Separate measured behaviour from hypotheses (brief section 7)./
+
+** 7.1 Utility tree and quality attribute scenarios
+*Owner: Rosie · Target length: 1 page*
+
+/Reading: Cervantes and Kazman. Explain the basis of priorities without stakeholders./
+
+| Attribute               | Refinement | Source      | Stimulus                | Environment             | Artefact          | Response        | Response measure         | Priority (I,D) |
+|-------------------------+------------+-------------+-------------------------+-------------------------+-------------------+-----------------+--------------------------+----------------|
+| /Performance efficiency/ | /Load time/ | /Developer/ | /Loads 100k- volume .db/ | /Laptop, release build/ | /GeoModelIO reader/ | /Tree in memory/ | /Wall time, peak RSS/   | /H,M/          |
+|                         |            |             |                         |                         |                   |                 |                          |                |
+|                         |            |             |                         |                         |                   |                 |                          |                |
+
+** 7.2 Q3: maintainability (CK metrics and dependencies)
+*Owner: Blaithin · Target length: 1.5 pages*
+
+*Measurement set-up.*
+
+We measured the production code inside our system boundary (section 2.3) using Understand's Strict C++ parser, configured from the project's own CMake compilation database. All 314 in-scope source and header files listed by git were analysed except one documentation file, GeoModelKernel/doc/packagedoc.h (evidence register C-04). The class population is 269 classes, structs and class templates: GeoModelKernel 151, TFPersistification 66, GeoModelRead 29, GeoModelHelpers 16, GeoModelDBManager 5, GeoModelIOHelpers 1 and GeoModelWrite 1. GeoGenericFunctions was analysed so that coupling to it is counted, but its 48 classes are excluded from the population by file path, because it lies in the context. The function population for cyclomatic complexity is 1,858 functions in the same libraries. Test code is excluded throughout.
+
+| Metric              | Definition                                                                 | Scope / unit       | Tool and setting                                                   | Threshold or comparison basis                                              | Threats to validity                                                                                             |
+|---------------------+----------------------------------------------------------------------------+--------------------+-------------------------------------------------------------------+----------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------|
+| CBO                 | Number of other classes a class is coupled to, through method calls or use of their variables (van Vliet 12.1.6) | Class / count | Understand: CountClassCoupled | Top 10% of in-scope classes (CBO > 8) | All couplings count equally, whatever their kind; template instantiations can inflate counts |
+| WMC                 | Sum of the complexities of a class's methods (van Vliet 12.1.6)            | Class / count      | Understand: CountDeclMethod (each method = 1) and SumCyclomatic (weighted by cyclomatic complexity) | Top 10% (CountDeclMethod > 17. SumCyclomatic reported alongside (top 10% > 23). | The CK definition leaves the weighting open, so we report both versions; strongly linked to class size |
+| DIT                 | Distance of a class from the root of the inheritance tree (van Vliet 12.1.6) | Class / levels   | Understand: MaxInheritanceTree | Top 10% (DIT > 2; 6 classes) | Van Vliet notes its usefulness is unclear; depends on language style |
+| RFC                 | Number of methods that can run in response to a message to the class (van Vliet 12.1.6) | Class / count | Understand: CountDeclMethodAll | Top 10% (RFC > 43) | An approximation: it counts the class's own and inherited methods, but not the methods they call one level deep, as the CK definition does |
+| LCOM                | Lack of cohesion between a class's methods and its data (van Vliet 12.1.6) | Class / percentage | Understand: PercentLackOfCohesion (LCOM2) | Top 10% (LCOM > 78%). Van Vliet gives 0 as the preferred value. | A percentage formula, not CK's count of method groups that share no data, so values can't be compared with CK-based studies |
+| Class size          | Lines of code in a class                                                   | Class / lines      | Understand: CountLineCode | — | Used to check for the class-size effect on CK metrics (El Emam et al., cited in van Vliet 12.1.6) |
+| Cyclomatic complexity | Number of independent paths through a function                           | Function / count   | Understand: Cyclomatic | CC > 10 (McCabe's suggested limit, van Vliet, 2008, s. 12.1.4) | Used for ISO 25023 MMo-2-S; the threshold is our choice, because the standard leaves it to the project |
+
+Table 7.1: CK and complexity measures. Understand metric IDs from SciTools (2026).
+
+*Overall distribution.*
+
+Most of the 269 classes are small. The median class has 3 methods (WMC), is coupled to 3 other classes (CBO) and has 23 lines of code. Inheritance is shallow: 217 classes have a depth (DIT) of 0 or 1, and only 6 have a DIT above 2. Over half the classes (143) have an LCOM of 0, mostly because they are small classes with few or no data members, so LCOM is informative mainly for the larger classes.
+
+*Hotspots.*
+
+We flag a class as a hotspot when it is in the top 10% on at least three of CBO, WMC, RFC and LCOM. Fourteen classes meet this rule (Table 7.2).
+
+| Class                       | Library   | CBO | WMC | WMC (cc) | RFC | LCOM % | LOC   |
+|-----------------------------+-----------+-----+-----+----------+-----+--------+-------|
+| GMDBManager                 | DBManager | 10  | 77  | 280      | 77  | 91     | 2,217 |
+| WriteGeoModel               | Write     | 54  | 116 | 275      | 140 | 96     | 1,934 |
+| ReadGeoModel                | Read      | 61  | 55  | 172      | 55  | 92     | 889   |
+| GeoVolumeCursor             | Kernel    | 16  | 21  | 42       | 45  | 81     | 259   |
+| Geo_BooleanProcessor        | Kernel    | 10  | 35  | 291      | 35  | 88     | 1,153 |
+| PolygonTriangulator::Polygon | Kernel   | 11  | 23  | 86       | 23  | 80     | 440   |
+| GMSQLiteConnection          | DBManager | 9   | 19  | 44       | 19  | 82     | 214   |
+| GeoShapeAction              | Kernel    | 28  | 36  | 34       | 36  | 94     | 176   |
+| GeoPolyhedrizeAction        | Kernel    | 27  | 19  | 19       | 55  | 11     | 169   |
+| GeoNodeAction               | Kernel    | 17  | 24  | 20       | 24  | 92     | 93    |
+| GeoPgon                     | Kernel    | 3   | 24  | 43       | 52  | 87     | 220   |
+| GeoPcon                     | Kernel    | 3   | 23  | 37       | 51  | 85     | 161   |
+| GeoTwistedTrap              | Kernel    | 2   | 24  | 26       | 52  | 80     | 205   |
+| GeoTrap                     | Kernel    | 2   | 23  | 24       | 51  | 79     | 148   |
+
+Table 7.2: Classes in the top 10% on at least three of CBO, WMC, RFC and LCOM.
+
+The hotspots fall into four groups, and each group has a different explanation.
+
+1. *Persistence hub classes* (GMDBManager, WriteGeoModel, ReadGeoModel, plus GMSQLiteConnection). They are high on every metric. WriteGeoModel is a single class of 116 methods in one source file. GeoModelRead does the same job split across 26 files, with a separate builder class for each shape type. This difference suggests that the write side will be harder to analyse and modify than the read side.
+2. *Traversal ("action") classes* (GeoShapeAction, GeoNodeAction, GeoPolyhedrizeAction, GeoVolumeCursor). Their high CBO is expected from their design: an action that visits every node or shape type must know every type. Here, high coupling is a consequence of the visitor pattern rather than an accidental tangle.
+3. *Computational geometry classes* (Geo_BooleanProcessor, PolygonTriangulator::Polygon). They have very high complexity but low coupling. This code was not written for GeoModel: GeoPolyhedron's header states that it "was HepPolyhedron, retrofitted to GeoModel" (GeoModelKernel/GeoModelKernel/ GeoPolyhedron.h:9), it carries the Geant4 licence header, and its history begins with an initial version from 1996 (line 116). Geo_BooleanProcessor credits the same author throughout (BooleanProcessor.src:4), and PolygonTriangulator states that its algorithms are adapted from elsewhere (PolygonTriangulator.cxx:13). Their complexity therefore reflects the geometry algorithms they implement, not GeoModel's own design. Van Vliet describes such modules as "justifiably complex": splitting them would make them harder to understand, not easier (van Vliet, 2008, s. 12.1.4).
+4. *Shape classes* (GeoPgon, GeoPcon, GeoTrap, GeoTwistedTrap). They are flagged mainly by RFC and LCOM. Their RFC is inflated because Understand's RFC counts inherited methods (they sit at DIT 2 under GeoShape), and their coupling is low (CBO 2–3).
+
+*Class size.*
+
+CK values are known to be confounded by class size (El Emam et al. 2001, cited in van Vliet, 2008, s. 12.1.6). In our data, WMC is strongly linked to lines of code (Spearman ρ = 0.81; 0.92 for the complexity-weighted version), and so is LCOM (0.66). CBO is only weakly linked (0.35), so it is our most independent signal of design quality, not just size. This is why we read the hotspot list together with the line counts.
+
+*ISO/IEC 25023 MMo-2-S (cyclomatic complexity adequacy)*
+
+X = 1 − A/B, where B is the number of functions and A is the number of functions above the threshold. ISO/IEC 25023 leaves the threshold to the project (ISO/IEC, 2016, Table 24). We use McCabe's limit of 10 (van Vliet, 2008, s. 12.1.4). Of 1,858 in-scope functions, 40 exceed it, giving X = 0.978.
+
+| Library         | Functions | CC > 10 | Max CC | X     |
+|-----------------+-----------+---------+--------+-------|
+| GeoModelKernel  | 1,179     | 24      | 67     | 0.980 |
+| GeoModelHelpers | 160       | 5       | 40     | 0.969 |
+| TFPersistification | 156    | 0       | 7      | 1.000 |
+| GeoModelRead    | 127       | 2       | 18     | 0.984 |
+| GeoModelWrite   | 114       | 3       | 24     | 0.974 |
+| GeoModelDBManager | 111     | 6       | 41     | 0.946 |
+| GeoModelIOHelpers | 11      | 0       | 5      | 1.000 |
+
+Table 7.3: MMo-2-S by library
+
+The most complex function is GeoPolyhedron::RotateAroundZ (CC 67, in 247 lines), a geometry routine. GMDBManager::createTables has CC 41, but is spread over 834 lines, so its decisions are far less dense (0.05 per line against 0.27 for RotateAroundZ). Van Vliet suggests that complexity density (CC/LOC) can be more meaningful than the raw value (s. 12.1.4). GeoModelDBManager has the lowest score (0.946) because 6 of its 111 functions exceed the limit.
+
+*ISO/IEC 25023 MMo-1-G (coupling of components)*
+
+Section 5.4 compares the dependencies each library declares in CMake with those its code actually uses. Here we turn that comparison into an ISO measure. X = A/B, where B is the number of components required to be independent and A is the number of those implemented with no impact from other components. GeoModel's documentation describes the whole toolkit as highly modular, so we take B = 7 (all in-scope libraries). We count a component as free from impact if every dependency it uses is declared in its own CMake file with visibility that matches its use (section 5.4). Otherwise, a change in another component's build file can break it without any warning in its own build file. Two components meet this rule, GeoModelDBManager and TFPersistification, giving *X = 2/7 = 0.29*. If the three thread-related dependencies (E3, E5, E7) are set aside, because recent C libraries include the thread functions by default, GeoModelKernel also qualifies, giving 3/7 = 0.43. The ISO note also suggests counting components that directly access a shared database. Only one component does so: GeoModelDBManager, which alone uses SQLite3.
+
+*Answer for Q3.*
+
+The evidence partly supports GeoModel's "highly modular, minimal dependencies" claim. Supporting it: the seven libraries form a layered structure with no cycles, the kernel depends on none of the others, the database is hidden behind one component, and 97.8% of functions are within McCabe's complexity limit. Weakening it: complexity and coupling are concentrated in a few persistence classes, with WriteGeoModel in particular a single large class. Only 2 of 7 components declare their dependencies fully accurately. The build also requires Xerces-C even though no core code uses it (C-03). GeoModel also keeps its "minimal dependencies" partly by copying code in rather than depending on it: the polyhedron and Boolean-operation code was taken from Geant4 into the kernel. This avoids a dependency on Geant4, but it means GeoModel must maintain some of its most complex code itself (C-09). Whether five external libraries counts as "minimal" can't be decided from the code, because GeoModel doesn't define the term. We therefore rate the claim as partially supported at E2: the evidence is traceable and comes from two independent methods, but the claim itself has no measurable definition.
+
+/Then: top classes by CBO and WMC, declared (CMake) vs actual (#include) dependencies, mapping to ISO 25023 MMo-1-G and MMo-2-S. Readings: van Vliet; Farley./
+
+** 7.3 Q4: performance efficiency and scalability
+*Owner: Mikey (results), Rosie (write-up) · Target length: 1.5 pages*
+
+/Protocol (machine, build, sizes, variants, repeats), results table and plots of file size, peak memory and load time vs number of volumes, for no sharing, shared volumes and serial transformer. ISO 25023 PTb-1-G, PRu-2-G. Label anything unmeasured as a hypothesis./
+
+** 7.4 Q5: relationships between quality concerns
+*Owner: Blaithin · Target length: 1 page*
+
+/Relationship 1: performance efficiency ↔ maintainability. Relationship 2: maintainability (testability) ↔ functional suitability. Each as Claim → Evidence → Reasoning → Limitations. Correlation is not causation; finding no trade-off is acceptable./
+
+* 8. Evidence evaluation
+*Owner: Each owner for their question; Rosie collates · Target length: 2 pages*
+
+/For each principal claim: Claim → Evidence → Reasoning → Limitations, assessed for relevance, provenance, validity, reliability, coverage and corroboration, with an E0 to E4 level and its justification. Record competing explanations (brief section 9)./
+
+| Claim ID | Question | Claim | Evidence | Reasoning | Limitations | Level |
+|----------+----------+-------+----------+-----------+-------------+-------|
+| /C-01/   | /Q1/     | /.../  | /.../    | /.../     | /.../       | /E2/  |
+|          |          |       |          |           |             |       |
+|          |          |       |          |           |             |       |
+|          |          |       |          |           |             |       |
+
+* 9. Gap analysis and conclusions
+*Owner: Julia · Target length: 2 pages*
+
+/Answer each question directly, summarise gaps, state what remains uncertain, and give recommendations./
+
+** 9.1 Q1
+** 9.2 Q2
+** 9.3 Q3
+** 9.4 Q4
+** 9.5 Q5
+** 9.6 Recommendations
+
+* 10. AI-use declaration
+*Owner: Everyone (Julia compiles) · Target length: half a page*
+
+/AIAS Level 3 (brief section 13): tools used, substantive activities supported, how important outputs were checked against source evidence, and significant errors encountered. Prompt histories not required./
+
+| Tool            | What it was used for                                                                                                  | How outputs were checked                                                                                                            | Errors found                                                                                                                                                                                                                                                                                      |
+|-----------------+----------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Claude (claude.ai) | Planning the Understand set-up, interpreting tool errors, choosing which metrics to export, writing comparison scripts | Each setting checked against Understand's analysis log and Home page figures; file coverage checked against =git ls-files=; key classes checked by name in the export | The first export missed 28 classes, because Understand only added headers that compiled files include (found when GMDBManager and RCBase were missing). Four parse errors in GMIO.h came from a C++ standard mismatch in our set-up, not from GeoModel's code. A suggested filter by name prefix would have wrongly removed five kernel classes, so we filtered by file path instead. |
+|                 |                                                                                                                      |                                                                                                                                     |                                                                                                                                                                                                                                                                                                  |
+
+* References
+/Reading-list texts, ISO standards, GeoModel documentation pages (with URLs and access dates), tool documentation./
+
+*Pohl, K. and Rupp, C.* (2015) /Requirements Engineering Fundamentals: A Study Guide for the Certified Professional for Requirements Engineering Exam, Foundation Level, IREB Compliant/. 2nd edn. Santa Barbara, CA: Rocky Nook.
+
+*van Vliet, H.* (2008) /Software Engineering: Principles and Practice/. 3rd edn. Chichester: John Wiley & Sons.
+
+*ISO/IEC* (2016) /ISO/IEC 25023:2016 Systems and software engineering — Systems and software Quality Requirements and Evaluation (SQuaRE) — Measurement of system and software product quality/. Geneva: International Organization for Standardization.
+
+*SciTools* (2026) /Chidamber & Kemerer metrics/. Available at: https://docs.scitools.com/plugins/Solutions/.doc/manager_chidamberkemerer.html (Accessed: 13 December 2026).
+
+*GeoModel developers* (2026) /GeoModel/ [source code repository], commit 3f91ab70fff7520caf4654d5f3e7f8e4a3e9ee8d. Available at: https://gitlab.cern.ch/GeoModelDev/GeoModel (Accessed: 12 December 2026).
+
+*GeoModel* (no date a) /GeoModel home page/. Available at: https://geomodel.web.cern.ch/ (Accessed: 13 December 2026).
+
+*GeoModel* (no date b) /GeoModelKernel overview/. Available at: https://geomodel.web.cern.ch/home/components/kernel/overview/ (Accessed: 13 December 2026).
+
+*Fowler, M.* (2004) /UML Distilled: A Brief Guide to the Standard Object Modeling Language/. 3rd edn. Boston, MA: Addison-Wesley.
+
+* Appendices
+
+** A. Full requirements register
+
+** B. Full trace table
+
+** C. Evidence register (claim ID, linked requirement/question, source locator, method, date/revision, confidence, limitations)
+
+| Claim ID | Linked requirement / question | Claim | Source locator | Method | Date / revision | Confidence | Limitations |
+|----------+-------------------------------+-------+----------------+--------+-----------------+------------+-------------|
+| C-01 | Scope (section 2.3); Q2 alignment ("multiple alignment constants kept in cache and synchronized") | No class in the GeoModel repository implements the GeoVAlignmentStore interface. The kernel only defines the interface (GeoModelCore/ GeoModelKernel/ GeoModelKernel/ GeoVAlignmentStore.h:23) and passes it around as a parameter or stored pointer. | Search 1: =git grep -nE '(class\|struct)[^;{]*:[^;{]*GeoVAlignmentStore' 3f91ab70 -- '*.h' '*.hpp' '*.cpp' '*.cxx' '*.icc'= (no matches). Search 2: =git --no-pager grep -n 'GeoVAlignmentStore' 3f91ab70 -- '*.h' '*.hpp' '*.cpp' '*.cxx' '*.icc'= (59 matches, saved as GeoVAlignmentStore-search.txt, Appendix D). Search 3: =git --no-pager grep -l 'GeoVAlignmentStore' 3f91ab70= (27 files: 25 code, 2 documentation pages). | Static search with git grep on the frozen commit. Each of the 59 code matches was classified by hand: interface definition (4), forward declarations (8), include lines (3), stored pointers (4), function parameters (38), test helper accessors (2). None declares a class that inherits from the interface. | 12 Dec 2026; commit 3f91ab70 | E2: relevant, traceable and reproducible, with known limits. Not E3, because there is no second independent kind of evidence (for example, a build or a runtime check) to back it up. | Only this repository was searched. Concrete stores almost certainly exist in ATLAS's Athena code, which is outside our boundary, so "not found" here does not mean the store is absent from the full system (brief section 6). Search 1 only catches inheritance written on one line; the hand check of all 59 matches covers this gap. |
+| C-02 | Scope (section 2.3); Q3 dependencies | GeoModelRead and GeoModelWrite link GeoModelHelpers publicly. GeoModelHelpers links nlohmann_json and pthread privately. GeoModelKernel links the dl library for its plugin loader. | GeoModelIO/ GeoModelRead/ CMakeLists.txt:14–15; GeoModelIO/ GeoModelWrite/ CMakeLists.txt:9–10; GeoModelCore/ GeoModelHelpers/ CMakeLists.txt:10; GeoModelCore/ GeoModelKernel/ CMakeLists.txt:10; GeoModelCore/ GeoModelKernel/ GeoPluginLoader.h:61. Commands: =git --no-pager grep -n -A4 'target_link_libraries' 3f91ab70 -- '*GeoModelRead/CMakeLists.txt' '*GeoModelWrite/CMakeLists.txt' '*GeoModelHelpers/CMakeLists.txt'= and =git --no-pager grep -nE 'dlopen\|CMAKE_DL_LIBS' 3f91ab70 -- 'GeoModelCore/GeoModelKernel/*'= | Static reading of the CMake build files and source on the frozen commit | 12 Dec 2026; commit 3f91ab70 | E2: read directly from the build files and traceable. Not E3, because it hasn't yet been confirmed against an actual build. | These are declared dependencies only. Whether the code really uses each library is checked separately in Q3's comparison of declared and actual dependencies. Mikey's build output could confirm the links and raise this to E3. |
+| C-03 | Scope (section 2.3); Q3 dependencies | Xerces-C is set up by the top-level CMake configuration, but no file in GeoModelCore or GeoModelIO refers to it. | CMakeLists.txt:40; cmake/SetupXercesC.cmake:65. Commands: =git --no-pager grep -n -i 'xerces' 3f91ab70 -- CMakeLists.txt 'cmake/*'= and =git --no-pager grep -l -i 'xerces' 3f91ab70 -- 'GeoModelCore/*' 'GeoModelIO/*'= (no matches) | Static search with git grep on the frozen commit | 12 Dec 2026; commit 3f91ab70 | E2: traceable and reproducible. Not E3, because it isn't confirmed by checking what the built libraries actually link against. | Text search only. It can't rule out Xerces-C reaching the core indirectly through another library. That's why we classed it as uncertain rather than irrelevant. |
+| C-04 | Q3 method | The Understand analysis covers every in-scope source and header file except one documentation file. | inscope_files.txt (git ls-files output); GeoModel_metrics.csv File column; Appendix D | Comparison of the git file list with the file list Understand exported | 13 Dec 2026; commit 3f91ab70 | E3: two independent sources (git and Understand) agree | The git list used a file-type filter (.h, .hpp, .icc, .tpp, .cxx, .cpp), so files with other endings, such as .src, were checked by hand. Test files were excluded by name. |
+| C-05 | Q3; section 5.4 | The in-scope library structure has no cycles. 16 of 25 dependencies are declared consistently with their use, 5 have a visibility mismatch and 4 are not declared directly. | Locator table, section 5.4; cmake_links.txt; includes_internal.txt; includes_external.txt; deps.csv | git grep of CMake link lines and =#include= lines on the frozen commit, cross-checked with Understand file dependencies | 13 Dec 2026; commit 3f91ab70 | E3: two independent sources (text search and Understand's parser) agree on every library pair | A text search can't see dependencies created by macros or code generation. The visibility judgement uses our heuristic. The build wasn't run, so the undeclared dependencies aren't shown to break anything. |
+| C-06 | Q3, Q5 | 14 of 269 classes are maintainability hotspots (top 10% on ≥3 of CBO, WMC, RFC, LCOM); the three largest are the persistence classes GMDBManager, WriteGeoModel and ReadGeoModel. | GeoModel_metrics.csv; ck_analysis.py (Appendix D) | Understand CK export, analysed with the script | 13 Dec 2026; commit 3f91ab70 | E2: traceable and reproducible from one tool | Relative threshold, not a validated one. WMC and LCOM are strongly linked to class size. RFC and LCOM are tool approximations of the original CK definitions. |
+| C-07 | Q3 | MMo-2-S = 0.978 (40 of 1,858 functions have CC > 10). | GeoModel_metrics.csv (Cyclomatic); ck_analysis.py | ISO/IEC 25023 MMo-2-S formula with McCabe's threshold | 13 Dec 2026; commit 3f91ab70 | E2 | The threshold is a choice. Cyclomatic complexity ignores nesting and is correlated with size (van Vliet, 2008, s. 12.1.4). |
+| C-08 | Q3 | MMo-1-G = 2/7 (0.29); 3/7 if thread dependencies are excluded. | Locator table, section 5.4; C-05 | ISO/IEC 25023 MMo-1-G with our operational definition of "no impact" | 13 Dec 2026; commit 3f91ab70 | E2 | "No impact" is our operational definition. Declaration errors are a risk, not proof that changes will break anything. |
+| C-09 | Q3 | The most complex kernel geometry code (GeoPolyhedron, Geo_BooleanProcessor, PolygonTriangulator) is adapted from older external code, with Geant4 origins stated for GeoPolyhedron. | GeoPolyhedron.h:9, 20, 29, 116; GeoPolyhedron.cxx:37, 46, 58; BooleanProcessor.src:4; PolygonTriangulator.cxx:13 | =git grep= of file header comments on the frozen commit | 13 Dec 2026; commit 3f91ab70 | E2: stated directly in the source files | Based on comments, which may be incomplete. We did not compare the code with the original Geant4 version, so we don't know how much has changed. PolygonTriangulator's source isn't named in the lines we found. |
+
+** D. Reproducibility log: commands, tool configurations, raw measurement data
+**GeoVAlignmentStore-search.txt
+
+- =GeoModel_metrics.csv=: Understand metrics export, 13 Dec 2026, commit 3f91ab70
+- =inscope_files.txt=: git list of in-scope source files, used for the coverage check (C-04)
+- =GeoVAlignmentStore-search.txt=: search output for C-01
+- =cmake_links.txt=: CMake link declarations per library (step 9)
+- =includes_internal.txt=: =#include= lines between GeoModel libraries (step 10)
+- =includes_external.txt=: =#include= lines to outside libraries (step 11)
+- =ck_analysis.py=: analysis script for section 7.2, run on =GeoModel_metrics.csv= (step 12)
+
+*D.2 Static analysis set-up (Q3, Q5)*
+
+#+begin_src sh
+# All commands run in WSL Ubuntu, 12-13 December 2026.
+
+
+# 1. Install the libraries GeoModel needs to configure
+
+sudo apt update && sudo apt install -y git cmake g++ libeigen3-dev libsqlite3-dev nlohmann-json3-dev libxerces-c-dev
+
+
+# 2. Get the code at the team's frozen commit and confirm it
+
+cd ~ && git clone https://gitlab.cern.ch/GeoModelDev/GeoModel.git
+
+cd GeoModel && git checkout 3f91ab70fff7520caf4654d5f3e7f8e4a3e9ee8d
+
+git rev-parse HEAD
+
+
+# 3. Generate the compilation database (configure only, nothing is built)
+
+cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Release
+
+
+# 4. Check the C++ standard used by every compiled file (result: 189 -std=c++20)
+
+grep -o -- '-std=[^ ]*' build/compile_commands.json | sort | uniq -c
+
+
+# 5. Count compiled files per folder (result: 189 files, no test folders)
+
+python3 -c "import json,os,collections;d=json.load(open('build/compile_commands.json'));c=collections.Counter('/'.join(os.path.relpath(e['file'],'.').split('/')[:3]) for e in d);print(*sorted(c.items()),sep='\n')"
+
+
+# 6. Understand project set-up (Understand Educational 8.1, build 1270, Linux 64-bit;
+
+#     done in the Understand window, not the terminal):
+
+#     New Project → root folder ~/GeoModel → import build/compile_commands.json
+
+#     → C++ only → no CodeCheck checks → save as ~/understand/GeoModel.und.
+
+#     Then: C++ (Strict) standard set to C++20; include paths added with the
+
+#     missing-header search (repository folders and /usr/include/eigen3);
+
+#     header folders of the six libraries and GMIO.h added by hand;
+
+#     Analyze All Files → 100% parse accuracy, 0 errors.
+
+
+# 7. List every in-scope source file in the repository, for the coverage check (C-04)
+
+git ls-files 'GeoModelCore/GeoModelKernel/*' 'GeoModelCore/GeoModelHelpers/*' 'GeoModelIO/GeoModelDBManager/*' 'GeoModelIO/GeoModelRead/*' 'GeoModelIO/GeoModelWrite/*' 'GeoModelIO/TFPersistification/*' 'GeoModelIO/GeoModelIOHelpers/*' | grep -E '\.(h|hpp|icc|tpp|cxx|cpp)$' | grep -vi test > ~/inscope_files.txt
+
+# 9. List what each library's build file declares (CMake link lines), for the component diagram (task 3)
+
+cd ~/GeoModel
+
+git --no-pager grep -n -A8 -E 'add_library|target_link_libraries' 3f91ab70 -- GeoModelCore/GeoModelKernel/CMakeLists.txt GeoModelCore/GeoModelHelpers/CMakeLists.txt GeoModelCore/GeoGenericFunctions/CMakeLists.txt GeoModelIO/GeoModelDBManager/CMakeLists.txt GeoModelIO/GeoModelRead/CMakeLists.txt GeoModelIO/GeoModelWrite/CMakeLists.txt GeoModelIO/TFPersistification/CMakeLists.txt GeoModelIO/GeoModelIOHelpers/CMakeLists.txt > ~/cmake_links.txt
+
+
+# 10. List which GeoModel libraries each library actually includes (test folders excluded)
+
+git --no-pager grep -nE '#include *[<"](GeoModelKernel|GeoModelHelpers|GeoModelDBManager|GeoModelRead|GeoModelWrite|GeoModelIOHelpers|TFPersistification|GeoGenericFunctions)/' 3f91ab70 -- GeoModelCore/GeoModelKernel GeoModelCore/GeoModelHelpers GeoModelIO/GeoModelDBManager GeoModelIO/GeoModelRead GeoModelIO/GeoModelWrite GeoModelIO/TFPersistification GeoModelIO/GeoModelIOHelpers ':(exclude)*tests*' > ~/includes_internal.txt
+
+
+# 11. List which outside libraries each library includes (SQLite, Eigen, nlohmann_json, dl, threads, Xerces-C)
+
+git --no-pager grep -nE '#include *[<"](sqlite3\.h|Eigen/|nlohmann/|dlfcn\.h|thread>|xercesc/)' 3f91ab70 -- GeoModelCore/GeoModelKernel GeoModelCore/GeoModelHelpers GeoModelIO/GeoModelDBManager GeoModelIO/GeoModelRead GeoModelIO/GeoModelWrite GeoModelIO/TFPersistification GeoModelIO/GeoModelIOHelpers ':(exclude)*tests*' > ~/includes_external.txt
+
+
+#     Outputs: cmake_links.txt, includes_internal.txt, includes_external.txt (included in this appendix).
+
+#     Examples, util/ReadStabilityTest.cxx, GMTests_IO.h and WriteGeoModelAction.h.oldSqlite
+
+#     were then excluded by hand as non-production files.
+
+# 12. CK and complexity analysis for section 7.2
+
+python3 ck_analysis.py GeoModel_metrics.csv
+
+# 13. Check where the most complex kernel geometry code came from (evidence register C-09)
+
+cd ~/GeoModel
+
+git --no-pager grep -n -i -E 'HepPolyhedron|CLHEP|Geant4|Chernyaev|originally|adapted|ported' 3f91ab70 -- GeoModelCore/GeoModelKernel/GeoModelKernel/GeoPolyhedron.h GeoModelCore/GeoModelKernel/src/GeoPolyhedron.cxx GeoModelCore/GeoModelKernel/src/BooleanProcessor.src GeoModelCore/GeoModelKernel/src/PolygonTriangulator.cxx
+
+
+#     Result: GeoPolyhedron.h:9 states "GeoPolyhedron was HepPolyhedron, retrofitted to GeoModel";
+
+#     GeoPolyhedron carries the Geant4 licence header; BooleanProcessor.src credits E. Chernyaev
+
+#     throughout; PolygonTriangulator.cxx:13 states its algorithms are adapted from elsewhere.
+#+end_src
+
+** E. Round-trip and generator program source
+
+** F. Record of contributions and decisions

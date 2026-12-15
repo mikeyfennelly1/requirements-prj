@@ -1,0 +1,193 @@
+#+TITLE: Requirements Engineering Assessment 2026-27
+#+SUBTITLE: Requirements Engineering | Student assessment brief | 2026/27
+
+* Requirements Engineering Assessment 2026-27
+
+| Assessment                  | Weight | Date                                   |
+|-----------------------------+--------+----------------------------------------|
+| Group Technical Report      | 70%    | Friday 18 December 2026, 15:00 (TBC)   |
+| Group Presentation*         | 10%    | Tuesday 15 December 2026               |
+| Individual Technical Defence* | 20%  | Tuesday 15 December 2026               |
+
+/*Presentation and defence times, group order and panel arrangements will be confirmed separately./
+
+* 1. Objective
+
+You are required to investigate an existing scientific software codebase to establish what can be determined about its requirements, implementation and verification. Requirements may be scattered across documentation, source code, tests, interfaces and configuration. Some may be inferred rather than formally recorded.
+
+Working in a group of four, reconstruct a bounded selection of requirements, model the relevant system, trace requirements to implementation and test evidence, and assess what is implemented, unverified, partially implemented or not established. Examine maintainability, functional suitability, performance efficiency and scalability, including relationships between these concerns.
+
+You are assessed on the quality of your reasoning and evidence, not the number of requirements, diagrams, metrics or tests. You are not expected to analyse the entire repository or prove that the software contains defects.
+
+Assessment principle: explain what you investigated, what you found, how you established it and what remains uncertain.
+
+* 2. Learning Outcomes
+
+| Outcome | By completing the assessment, you should be able to                                                                              |
+|---------+----------------------------------------------------------------------------------------------------------------------------------|
+| LO1     | Investigate and reconstruct business, stakeholder, functional, quality, data and constraint requirements.                        |
+| LO2     | Produce and evaluate UML and SysML models of requirements, behaviour, architecture and information flows.                        |
+| LO3     | Trace requirements through models and implementation to tests and verification evidence; identify gaps.                          |
+| LO4     | Apply ISO/IEC 25010:2023 and ISO/IEC 25023:2016 to investigate software quality with suitable measures.                          |
+| LO5     | Assess relationships and possible trade-offs among maintainability, functional suitability, performance efficiency and scalability. |
+| LO6     | Conduct a reproducible investigation and assess the strengths and limits of its evidence.                                        |
+| LO7     | Present and individually defend technical decisions and findings, including responsible AI use.                                  |
+
+* 3. Codebases
+
+| Codebase                             | Source                                                                       |
+|--------------------------------------+------------------------------------------------------------------------------|
+| ACTS                                 | https://acts-project.github.io/                                              |
+| Geant4                               | https://geant4.web.cern.ch/                                                  |
+| Gaudi                                | https://gaudi.web.cern.ch/                                                   |
+| traccc + detray + vecmem (one codebase) | https://github.com/acts-project/traccc https://github.com/acts-project/detray https://github.com/acts-project/vecmem |
+| GeoModel                             | https://gitlab.cern.ch/GeoModelDev/GeoModel                                  |
+| JetUncertainties                     | https://gitlab.cern.ch/atlas/athena/-/tree/main/Reconstruction/Jet/JetUncertainties |
+
+The codebases vary greatly in size and build difficulty; a well-justified, limited investigation is preferable to superficial coverage.
+
+* 4. Investigation Questions: Week 2
+
+By Tuesday 3 November, submit four or five questions that will govern the investigation. Together they must address requirements implementation and verification, software quality, and relationships between quality concerns. One question may cover more than one area.
+
+Each question must be specific, feasible and answerable using identifiable evidence. Submit the questions with their rationale, selected subsystem or workflow, likely evidence sources, proposed methods and anticipated limitations. Changes after approval must be explained in the dossier.
+
+Example: To what extent can the functional requirements of a selected scientific workflow be traced from documentation and models to source code and test evidence?
+
+Every substantive diagram, measure and traceability record should help answer at least one approved question.
+
+* 5. Requirements and Modelling
+
+Classify relevant requirements as business, stakeholder, functional, quality, constraint or data requirements. Identify each requirement, its source or derivation, and its status as documented, inferred or proposed. Do not describe inferred stakeholder intentions as confirmed stakeholder requirements.
+
+** Required artefacts
+
+| Artefact                                 | Expected contribution                                                                                                                                                                                                              |
+|------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| UML use case diagram and use case descriptions | Actors, goals and relevant system interactions. Selected use cases with preconditions, main and alternative flows, and postconditions.                                                                                     |
+| UML model diagram                        | UML model diagram showing the chosen system boundary, model packages, ownership and dependencies; distinguish the conceptual requirements model from code structure. Supplement with class, activity or state diagrams only where useful. |
+| UML information flow diagram             | Show information items, sources, destinations, producers and consumers using UML information flows and conveyed classifiers; explain how the flow relates to components or behaviour.                                           |
+| UML component diagram                    | Evidence-backed components, interfaces and dependencies.                                                                                                                                                                         |
+| Utility tree                             | Prioritised quality attribute scenarios and response measures.                                                                                                                                                                   |
+| SysML requirements diagram               | Requirement relationships, decomposition and traceability.                                                                                                                                                                       |
+
+Use the UML model diagram to organise the selected system into meaningful model packages, and UML information flows to show information conveyed between elements. Label inferred relationships and distinguish conceptual models from verified implementation. Explain each model's purpose, evidence and connection to an investigation question.
+
+* 6. Traceability and Gap Analysis
+
+Build auditable chains where appropriate: Requirement → Model → Implementation → Test or verification evidence → Finding. Identify relevant source files, functions, tests, assertions or other evidence precisely enough for another engineer to locate them.
+
+| Finding                     | Meaning                                                                      |
+|-----------------------------+------------------------------------------------------------------------------|
+| Implemented and verified    | Implementation and relevant verification evidence identified.                |
+| Implemented but not verified | Implementation found, adequate verification evidence not established.        |
+| Partially implemented       | Only part of the reconstructed requirement appears satisfied.                |
+| Not found*                  | No implementation identified within the investigated scope.                  |
+| Contradicted                | Evidence indicates behaviour inconsistent with the requirement.              |
+| Indeterminate               | Insufficient evidence for a defensible conclusion.                           |
+
+/*"Not found" is not proof that the requirement is absent from the full system. Discuss implementation gaps, verification gaps and limits of the search separately./
+
+* 7. Quality Investigation and Measurement
+
+Use ISO/IEC 25010:2023 for the product quality model and ISO/IEC 25023:2016 for relevant measures. Address maintainability, functional suitability, performance efficiency and scalability. Define scalability operationally, such as workload growth, data volume, resource consumption or throughput. It is a cross-cutting concern, not a separate top-level ISO/IEC 25010 product quality characteristic.
+
+Your utility tree must include quality attribute scenarios identifying source, stimulus, environment, affected artefact, response and response measure. Explain the basis of priorities where stakeholders are unavailable.
+
+Investigate at least two relationships among the four core concerns; at least one must involve maintainability or functional suitability. Explain the quality characteristics, measures and evidence used. You need not find a trade-off. Separate measured behaviour from hypotheses, especially for runtime performance and scalability.
+
+* 8. Evidence Routes and Analysis Tools
+
+Static analysis is an accepted primary evidence route. Building or executing the entire system is not compulsory. Begin static analysis during Weeks 2–3, first establishing a reproducible repository snapshot and a feasible tool configuration. You may combine repository inspection, documentation, test inspection, static analysis, executable tests and experiments according to the investigation question. A static-analysis finding is evidence of a property or risk, not automatically proof of a failed requirement.
+
+| Tool            | Possible use                                                                      |
+|-----------------+-----------------------------------------------------------------------------------|
+| SonarQube Cloud | Static code findings, duplication and maintainability indicators.                 |
+| Understand      | Source structure, dependencies, complexity and architecture.                      |
+| CodeScene       | Code health, hotspots and change-related evidence.                                |
+| DV8             | Architectural dependencies and structural risk.                                   |
+| CK metric suite | Applicable object-oriented coupling, cohesion, inheritance and complexity measures. |
+
+Use the CK metric suite where technically applicable, selecting and interpreting relevant measures rather than reporting every metric. For each selected metric record its definition, scope, unit, tool, threshold or comparison basis, and threats to validity. Explain substitutions for incompatible languages or systems. Record repository revision, tool versions, settings and relevant commands. Static evidence can indicate architectural risks but cannot alone verify numerical correctness, runtime performance or scalability. Tool links:
+
+- SonarQube Cloud: https://www.sonarsource.com/products/sonarqube/cloud/
+- Understand: https://scitools.com/student
+- CodeScene: https://codescene.io/
+- DV8: https://archdia.com/pages/download-dv8-academy
+
+* 9. Evidence Quality and Reasoning
+
+For each significant conclusion, record: Claim → Evidence → Reasoning → Limitations. Evaluate relevance (does it address the claim?), provenance (source and revision), validity (does the method measure the intended property?), reliability (could it be reproduced?), coverage (what was and was not examined?) and corroboration (independent supporting evidence). Assign an E0–E4 level and justify it. Record competing explanations where material. Use an evidence register with claim ID, linked requirement/question, source locator, method, date/revision, confidence and limitations.
+
+| Level                        | Interpretation                                                                   |
+|------------------------------+----------------------------------------------------------------------------------|
+| E0 Unsupported               | No identifiable supporting evidence.                                             |
+| E1 Indicative                | Some evidence, with major weaknesses.                                            |
+| E2 Supported                 | Relevant traceable evidence, with acknowledged limitations.                     |
+| E3 Strongly supported        | Complementary evidence provides substantial support.                            |
+| E4 Substantially verified    | Direct verification under documented conditions, with suitable corroboration.   |
+
+These levels are local assessment conventions, not ISO classifications. Higher confidence is not automatically worth more marks. An accurately qualified E2 finding can be stronger work than an unjustified E4 claim.
+
+* 10. Checkpoints and Deadlines
+
+| Week | Checkpoint Date         | Activity and Required Work                                                                                                   |
+|------+-------------------------+------------------------------------------------------------------------------------------------------------------------------|
+| 1    | Tue 27 Oct, 2026        | Module overview, assessment briefing, codebase allocation, AIAS Level 3 and evidence quality.                               |
+| 2    | Tue 3 Nov, 2026 CP1     | Two or three investigation questions, bounded scope, initial evidence map, repository revision and static-analysis feasibility check. |
+| 3    | Tue 10 Nov, 2026 CP2    | Requirements baseline, use cases, SysML requirements diagram, first static-analysis results and evidence appraisal.          |
+| 4    | Tue 17 Nov, 2026 CP3    | UML model, information-flow and component diagrams; initial requirement-to-code-to-test traceability and supported claims.   |
+| 5    | Tue 24 Nov, 2026 CP4    | Utility tree, CK metric suite (or justified applicability exception), measurement protocol, preliminary results and two quality relationships. |
+| 6    | Tue 1 Dec, 2026 CP5     | Traceability, verification analysis, preliminary findings and confidence classifications.                                   |
+| 7    | Tue 8 Dec, 2026 CP6     | Complete draft dossier, principal conclusions and presentation plan.                                                         |
+| 8    | Tue 15, 2026 Dec        | Group presentation and individual technical defence. Exact arrangements to follow.                                          |
+|      | Fri 18 Dec, 2026 15:00  | Final group technical dossier submission.                                                                                    |
+
+CP1 to CP6 are formative submissions due by 16:30 on the indicated Tuesday, unless the module tutor announces another time. They carry no separate marks. Each submission should include an updated evidence register, a brief record of contributions and decisions, and outstanding risks. The tutor may ask any member to explain decisions or evidence at CP2 to CP6. Revise earlier work in response to findings and feedback; document significant changes.
+
+* 11. Technical Report: 70%
+
+Submit one report per group by Friday 18 December 2026 at 15:00. Suggested main-body length: 20 to 30 pages, excluding appendices. This is guidance, not a word or page target.
+
+- Executive summary: questions, scope, main findings and conclusions.
+- Methodology: evidence sources, repository revision, methods, tools and limitations.
+- Requirements reconstruction: classifications, sources, assumptions and priorities.
+- UML and SysML models: required diagrams, descriptions and rationale.
+- Traceability: requirements, implementation, tests and finding classifications.
+- Quality analysis: utility tree, measures, interpretation and two quality relationships.
+- Evidence evaluation: principal claims, reasoning, confidence and uncertainty.
+- Gap analysis and conclusions: answers to investigation questions and recommendations.
+- AI-use declaration and appendices: reproducibility records and detailed supporting evidence.
+
+* 12. Presentation and Individual defence: 15 December
+
+Each group has a 30-minute assessment slot: up to 10 minutes for the group presentation, 20 minutes for individual questioning (five minutes per student). Each student receives individual questions and an individual mark. Scheduling, order and panel arrangements will be announced separately.
+
+The presentation should answer the investigation questions, show a small number of inspectable evidence chains, explain the quality relationships and acknowledge uncertainty. All four members must contribute to the presentation. Slides must be submitted or made available to examiners before the session as directed; the presentation should not reproduce the report.
+
+Each student may be questioned on any major part of the group investigation, not only assigned tasks. Questions may require the student to locate and explain a requirement-to-test chain, justify a UML/SysML modelling choice, interpret a CK or other metric, distinguish static evidence from runtime verification, defend an evidence-confidence rating, or explain how AI-assisted outputs were checked. The examiner assesses the student's reasoning and technical command, not rehearsed fluency.
+
+* 13. Generative AI: AIAS Level 3
+
+Generative AI may support repository exploration, explanations, candidate requirements, model drafting, scripts, metric interpretation and review of arguments. You must check material claims against source evidence. AI output alone does not verify a requirement or demonstrate software quality. Include a concise declaration naming the tools used, substantive activities supported, how important outputs were checked, and significant errors encountered. Exhaustive prompt histories are not required. Every student remains responsible for understanding and defending the submitted work.
+
+* 14. Standards for Marking
+
+Strong work is focused, technically correct and reproducible. Models are consistent with evidence. Traceability links can be inspected. Measures are interpreted in context. Conclusions distinguish established facts, inferences and uncertainty. More diagrams, more metrics or a more difficult build do not automatically improve a mark.
+
+Weak work relies on unsupported requirements, decorative models, untraceable claims, raw metric counts or certainty beyond what the investigation can establish. A justified finding of insufficient evidence is acceptable.
+
+Assessment evidence examples: A requirement register should distinguish documented, inferred and proposed statements. A traceability record should link requirement ID, model element, source-code locator, test identifier or explicit test-search result, finding category, evidence level and limitation. A quality scenario should state stimulus, environment, response and measurable response criterion. Where runtime experiments are infeasible, label scalability or performance claims as hypotheses rather than measurements.
+
+* 15. Final Check
+
+- The report answers four or five approved investigation questions.
+- All seven required modelling artefact categories are included and explained.
+- Requirements are classified and traced to available implementation and verification evidence.
+- The utility tree, relevant ISO/IEC measures and two quality relationships are addressed.
+- Principal conclusions use claim, evidence, reasoning and limitations, with confidence levels.
+- Tools, configurations and repository revision are recorded.
+- The AI-use declaration is included and all members can defend the investigation.
+- The group report is submitted by 15:00 on Friday 18 December 2026.
+
+Assessment principle: explain what you investigated, what you found, how you established it and what remains uncertain.
