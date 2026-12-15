@@ -5,6 +5,11 @@
 /result
 /result-*
 
+# Generated SBOMs (produced by `nix run .#sbom` / `nix run .#sbom-merged`)
+/sbom-nix.cdx.json
+/sbom-cmake.cdx.json
+/sbom.cdx.json
+
 # SciTools Understand analysis artifacts
 /analysis/out/
 *.und/
