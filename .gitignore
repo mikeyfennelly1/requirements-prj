@@ -28,6 +28,3 @@ Understand-*.tgz
 
 # Claude Code agent shell state
 .agent-shell/
-
-# Q4 scaling benchmark results
-/results-report/
