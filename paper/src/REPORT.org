@@ -22,18 +22,21 @@ Submission: Friday 18 December 2026, 15:00 (group target: Thursday 17 December)
 
 /Write this last. State the five questions, the system and scope (GeoModelKernel and GeoModelIO at the commit above), and a one or two sentence answer to each question with its evidence level. Lead with findings, not process./
 
-| Question                   | Short answer | Main finding category                     | Evidence level |
-|----------------------------+--------------+-------------------------------------------+----------------|
+| Question                    | Short answer | Main finding category                      | Evidence level |
+|-----------------------------+--------------+--------------------------------------------+----------------|
 | /Q1 Persistence round trip/ | /.../        | /Implemented and verified / not verified…/ | /E2/           |
-|                            |              |                                           |                |
-|                            |              |                                           |                |
-|                            |              |                                           |                |
-|                            |              |                                           |                |
+|                             |              |                                            |                |
+|                             |              |                                            |                |
+|                             |              |                                            |                |
+|                             |              |                                            |                |
 
 * 2. Introduction and scope
 *Owner: Blaithin · Target length: 1 to 2 pages*
 
 ** 2.1 The system: CERN and GeoModel
+:PROPERTIES:
+:ID:       bd09fdd9-51da-4934-a57c-445c964a01d0
+:END:
 /What GeoModel is and does, who uses it, why persistence, alignment, memory and modularity matter. Keep it short and cite the GeoModel website./
 
 CERN runs the Large Hadron Collider, and around each collision point sits a large detector made of a very large number of parts. Physics software needs an exact digital description of every part: its shape, its material and its position. Simulation, reconstruction and visualisation all rely on this description. GeoModel is a C++ toolkit, developed at CERN, for writing, storing and inspecting such detector descriptions (GeoModel, n.d.a). Its documentation links it to the ATLAS experiment, but describes the toolkit itself as experiment-agnostic.
@@ -486,6 +489,9 @@ The evidence partly supports GeoModel's "highly modular, minimal dependencies" c
 /Then: top classes by CBO and WMC, declared (CMake) vs actual (#include) dependencies, mapping to ISO 25023 MMo-1-G and MMo-2-S. Readings: van Vliet; Farley./
 
 ** 7.3 Q4: performance efficiency and scalability
+:PROPERTIES:
+:ID:       ed06630b-c165-46a5-bd75-2cca5fc0e772
+:END:
 *Owner: Mikey (results), Rosie (write-up) · Target length: 1.5 pages*
 
 /Protocol (machine, build, sizes, variants, repeats), results table and plots of file size, peak memory and load time vs number of volumes, for no sharing, shared volumes and serial transformer. ISO 25023 PTb-1-G, PRu-2-G. Label anything unmeasured as a hypothesis./

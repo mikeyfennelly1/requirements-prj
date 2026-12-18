@@ -3,9 +3,14 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+
+    # Org -> LaTeX -> PDF pipeline (provides `build-paper`). The upstream repo is
+    # private, so it is referenced by local absolute path. It pins its own
+    # nixpkgs (24.11 / TeX Live 2024) internally, so it does not follow ours.
+    paper.url = "path:/home/mfennelly/projects/personal/paper-template";
   };
 
-  outputs = { self, nixpkgs }:
+  outputs = { self, nixpkgs, paper }:
     let
       # Systems we provide a dev shell for.
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
@@ -62,6 +67,30 @@ EOF
               runHook postInstall
             '';
           };
+          # Q4 scaling benchmark: a small C++ program linked against the
+          # geomodel libraries that builds N-volume geometries (three variants),
+          # writes/reads them and reports memory, file size and timing. Compiled
+          # with the same GCC-14 the libraries were built with.
+          q4-bench = pkgs.gcc14Stdenv.mkDerivation {
+            pname = "geomodel-q4-bench";
+            version = "1.0";
+            src = ./experiments/q4-scaling;
+            dontConfigure = true;
+            buildPhase = ''
+              runHook preBuild
+              g++ -std=c++20 -O2 geo_scaling.cpp -o geo_scaling \
+                -I${geomodel}/include -I${pkgs.eigen}/include/eigen3 \
+                -L${geomodel}/lib -Wl,-rpath,${geomodel}/lib \
+                -lGeoModelKernel -lGeoModelWrite -lGeoModelRead \
+                -lGeoModelDBManager -lGeoGenericFunctions
+              runHook postBuild
+            '';
+            installPhase = ''
+              runHook preInstall
+              install -Dm755 geo_scaling $out/bin/geo_scaling
+              runHook postInstall
+            '';
+          };
         in {
           # SciTools Understand (proprietary; packaged from a user-supplied
           # tarball via requireFile — see nix/understand.nix).
@@ -72,6 +101,9 @@ EOF
 
           # Declared-dependency CycloneDX SBOM. `nix build .#sbom-cmake`
           inherit sbom-cmake;
+
+          # Q4 scaling benchmark binary. `nix build .#q4-bench`
+          inherit q4-bench;
         });
 
       # SBOM generation is exposed as flake *apps* (not pure packages) because
@@ -154,9 +186,70 @@ EOF
               echo ">> done: $outdir/sbom.cdx.json"
             '';
           };
+          # 3) Org -> LaTeX -> PDF for ./paper (template layout: paper/src/).
+          # Uses the baked `build-paper` from the `paper` input, which exports
+          # paper/src/main.org to paper/src/build/main.tex and compiles
+          # paper/src/main.pdf (lualatex + latexmk).
+          paperApp = pkgs.writeShellApplication {
+            name = "build-geomodel-paper";
+            runtimeInputs = [ paper.packages.${system}.build-paper ];
+            text = ''
+              root="''${1:-paper/src/main.org}"
+              if [ ! -f "$root" ]; then
+                echo "expected '$root' — run 'nix run .#paper' from the repo root" >&2
+                exit 1
+              fi
+              build-paper "$root"
+              echo ">> wrote ''${root%.org}.pdf (LaTeX in $(dirname "$root")/build/)"
+            '';
+          };
+          # 4) Q4 scaling sweep: run the benchmark over variants x N (x repeats),
+          # fresh process per point (clean RSS), collect a tidy CSV.
+          q4App = pkgs.writeShellApplication {
+            name = "geomodel-q4-scaling";
+            runtimeInputs = [ self.packages.${system}.q4-bench pkgs.coreutils pkgs.util-linux ];
+            text = ''
+              outdir="''${1:-results-report}"
+              mkdir -p "$outdir"
+              csv="$outdir/q4_scaling.csv"
+              reps="''${REPS:-3}"
+              ns="''${NS:-1000 2000 5000 10000 20000 50000 100000}"
+              tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+
+              echo "rep,variant,n,built_rss_kb,peak_rss_kb,db_bytes,write_s,load_s" > "$csv"
+              for r in $(seq 1 "$reps"); do
+                for v in distinct shared serial; do
+                  for n in $ns; do
+                    echo ">> rep $r  $v  N=$n" >&2
+                    geo_scaling "$v" "$n" "$tmp/g.db" 2>/dev/null | sed "s/^/$r,/" >> "$csv"
+                  done
+                done
+              done
+              echo ">> wrote $csv ($(( $(wc -l < "$csv") - 1 )) rows)"
+              echo "== median-ish preview (last repeat) =="
+              { head -1 "$csv"; grep "^$reps," "$csv"; } | column -s, -t
+            '';
+          };
+          # 5) Q4 analysis: CSV -> ISO-25023-framed stats (q4_analysis.md) and a
+          # log-log figure (q4_scaling.png). Pure Python + matplotlib, pinned.
+          q4Analyze = pkgs.writeShellApplication {
+            name = "geomodel-q4-analyze";
+            runtimeInputs = [ (pkgs.python3.withPackages (ps: [ ps.matplotlib ])) ];
+            text = ''
+              csv="''${1:-results-report/q4_scaling.csv}"
+              if [ ! -f "$csv" ]; then
+                echo "no $csv — run 'nix run .#q4-scaling' first" >&2
+                exit 1
+              fi
+              python3 ${./experiments/q4-scaling/analyze.py} "$csv"
+            '';
+          };
         in {
           sbom = { type = "app"; program = "${sbomApp}/bin/geomodel-sbom"; };
           sbom-merged = { type = "app"; program = "${mergedApp}/bin/geomodel-sbom-merged"; };
+          paper = { type = "app"; program = "${paperApp}/bin/build-geomodel-paper"; };
+          q4-scaling = { type = "app"; program = "${q4App}/bin/geomodel-q4-scaling"; };
+          q4-analyze = { type = "app"; program = "${q4Analyze}/bin/geomodel-q4-analyze"; };
         });
 
       devShells = forAllSystems (system:
@@ -268,6 +361,16 @@ EOF
             shellHook = ''
               echo "GeoModel analysis shell (SciTools Understand)."
               echo "Run:  ./analysis/understand_analyze.sh"
+            '';
+          };
+
+          # Paper-writing shell: puts `build-paper` on PATH so the mirrored
+          # template layout works via its Makefile. Enter with: nix develop .#paper
+          paper = pkgs.mkShell {
+            packages = [ paper.packages.${system}.build-paper ];
+            shellHook = ''
+              echo "GeoModel paper shell (Org -> LaTeX -> PDF)."
+              echo "Build with:  cd paper/src && make   (or: nix run .#paper)"
             '';
           };
         });

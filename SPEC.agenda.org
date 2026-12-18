@@ -13,11 +13,28 @@ Three graded submissions:
 - Individual Technical Defence — 20% — Tue 15 Dec 2026
 
 * Week 2 / CP1 — Scope and Investigation Questions (Tue 3 Nov 2026)
-** TODO Select and agree the allocated codebase and a bounded subsystem/workflow
+** DONE Select and agree the allocated codebase and a bounded subsystem/workflow
+Codebase: GeoModel @ 3f91ab7 - see SBOM
+Bounded subsystem/workflow:
 ** TODO Draft four or five investigation questions that govern the whole investigation
-Together they must address: requirements implementation and verification,
-software quality, and relationships between quality concerns.
+Provided:
+1. To what extent are the functional and data requirements of geometry persistence (writing a geometry tree to SQLite and reading it back) implemented and verified, as shown by traceability from documentation to source code and test evidence?
+2. Is the documented alignment requirement (multiple alignment constants kept in cache and synchronized) implemented and verified, and what behavior does the code actually provide?
+3. Which quality attributes matter most for GeoModel, and which concrete scenarios do our questions test?
+4. How do memory use, file size and load time scale as the number of volumes grows, and how much do the documented memory-saving techniques (shared-volumes, serial transformers) affect this?
+   - ANSWERED (E3): distinct & shared are O(N) (R²=1.000; shared ≈60-66% of baseline per volume), serial transformer is O(1). Harness: experiments/q4-scaling/ (nix run .#q4-scaling, .#q4-analyze); data: results-report/q4_scaling.csv; write-up: report §7.3, evidence register C-10.
+5. GeoModel's sharing classes stay simple, but testing does not follow complexity: the most complex geometry code and the multithreaded alignment path have no direct tests (E2).
+
+Together they must address:
+*** TODO requirements implementation
+*** TODO requirements verification
+*** TODO software quality
+*** TODO relationships between software quality concerns
 ** TODO Make each question specific, feasible and answerable from identifiable evidence
+- Specific
+- Feasible
+- Answerable
+
 ** TODO For each question record rationale, selected subsystem/workflow, likely evidence sources, proposed methods and anticipated limitations
 ** TODO Produce an initial evidence map
 ** TODO Record the reproducible repository revision/snapshot
@@ -83,10 +100,12 @@ Each scenario identifies source, stimulus, environment, affected artefact, respo
 
 * Static Analysis and Metrics (LO4, LO6)
 ** TODO Establish a reproducible repository snapshot and feasible tool configuration (begin Weeks 2–3)
+/see nix commands for project, and SBOM work/
 ** TODO Apply the CK metric suite where technically applicable, selecting relevant measures (not every metric)
 ** TODO For each selected metric record definition, scope, unit, tool, threshold/comparison basis, and threats to validity
 ** TODO Explain substitutions for incompatible languages or systems (CK applicability exception if justified) — due CP4
 ** TODO Record repository revision, tool versions, settings and relevant commands
+/see nix commands for project, and SBOM work/
 ** TODO Treat static-analysis findings as evidence of a property/risk, not automatically proof of a failed requirement
 
 * Evidence Quality and Reasoning (LO6)

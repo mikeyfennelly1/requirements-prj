@@ -1,0 +1,5 @@
+#+title: Agenda
+
+Colin's provided expectations
+* TODO ALL Qs need to explicitly be stated
+Getting LSP errors when looking at the source code at ./GeoModel code

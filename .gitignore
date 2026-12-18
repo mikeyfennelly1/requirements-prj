@@ -10,6 +10,11 @@
 /sbom-cmake.cdx.json
 /sbom.cdx.json
 
+# Paper build artifacts (produced by `nix run .#paper` / `make` in paper/src)
+/paper/src/build/
+/paper/src/main.pdf
+/paper/src/main.synctex.gz
+
 # SciTools Understand analysis artifacts
 /analysis/out/
 *.und/
@@ -22,4 +27,7 @@ Understand-*.tgz
 *.pyc
 
 # Claude Code agent shell state
-/.agent-shell/
+.agent-shell/
+
+# Q4 scaling benchmark results
+/results-report/
