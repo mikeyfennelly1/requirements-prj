@@ -1,0 +1,261 @@
+#+title: Mikey's report sections — written up from repo data
+#+subtitle: Q4 performance/scalability and Q1 round-trip; paste-ready, keyed to report section numbers
+#+author: Mikey Fennelly (24433802)
+#+date: 2026-12-18
+
+#+begin_comment
+This document fills in every passage the shared report marks "[Mikey: ...]" or
+"[Fill in when Mikey's stuff done: ...]", written from the data in this repo:
+  - results-report/q4_scaling.csv  (81 runs) and q4_analysis.md
+  - results-report/q4_scaling.png  (log-log figure)
+  - results-report/q1_roundtrip.txt (R-P07 round-trip transcript)
+  - experiments/q4-scaling/geo_scaling.cpp, experiments/q1-roundtrip/q1_roundtrip.cpp
+Section numbers match CernGeomodel ReportvShared.pdf. Nothing here is invented;
+the one thing that could not be measured (the gmstatistics figure for R-D06) is
+reported as an open gap, not a number.
+#+end_comment
+
+* 1. Executive summary — Mikey's inserts
+
+** Q4 clause (one sentence for the summary paragraph)
+
+On performance, our own benchmark shows that memory, file size and load time all
+grow linearly with the number of placed volumes, that shared instancing lowers
+the per-volume cost to about 60–66 % of the no-sharing baseline, and that a
+serial transformer makes all three independent of the volume count.
+
+** Table 1.1 — Q1 row (fills "[Mikey: experiment result]")
+
+| Question                  | Short answer | Main finding category | Evidence level |
+|---------------------------+--------------+-----------------------+----------------|
+| Q1 Persistence round trip | Basic save and load is implemented and tested; format version unchecked; alignment deltas not saved. Our round trip of an aligned geometry reproduced the database exactly apart from the version header, and the applied alignment delta was not stored (R-P07). | Implemented and verified (nominal); not implemented (aligned) | E2 (E3 for our round trip) |
+
+** Table 1.1 — Q4 row (fills the three "[Mikey]" cells)
+
+| Question                        | Short answer | Main finding category | Evidence level |
+|---------------------------------+--------------+-----------------------+----------------|
+| Q4 Performance and scalability  | Memory, file size and load time are linear in the number of volumes; shared instancing cuts the per-volume cost to ≈60–66 %; a serial transformer makes them constant (O(1)). | Documented low-footprint and sharing claims corroborated by direct measurement | E3 |
+
+* 6.1 Q1: persistence round-trip experiment
+
+*Aim.* To test, by measurement rather than by reading the code, what GeoModelIO
+preserves across a save and load — in particular R-P07: /"When an alignable
+transform is written, WriteGeoModel shall store its default transform, without
+any alignment delta."/ The round trip also exercises R-P01–R-P06 and R-P08 (the
+basic write/read path) end to end.
+
+*Test geometry.* A deliberately minimal tree, so the stored database can be read
+by eye: a world physical volume, one =GeoAlignableTransform= whose default
+transform is a 100 mm translation in x (=TranslateX3D(100)=), and one child box
+physical volume. There are *no shared volumes* and *no serial transformer* in
+this test — it isolates the single alignable-transform case R-P07 is about. A
+large, unmistakable alignment delta of 5000 mm in x (=setDelta(TranslateX3D(5000))=,
+applied in the default/global mode with no alignment store) is placed on the
+transform. If WriteGeoModel stored the delta, the written x-translation would
+read 5100 mm instead of the 100 mm default.
+
+*Procedure.* The program (=experiments/q1-roundtrip/q1_roundtrip.cpp=, run by the
+flake app =nix run .#q1-roundtrip=) writes three SQLite files from the same
+geometry:
+
+1. =_delta.db= — the tree with the 5000 mm delta applied, written with
+   =WriteGeoModel::saveToDB=.
+2. =_nodelta.db= — the identical tree with *no* delta applied (the control).
+3. =_roundtrip.db= — =_delta.db= read back with =ReadGeoModel= and then written
+   out again.
+
+*Comparison method.* Each database is dumped with =sqlite3 .dump=, and the dumps
+are compared with =diff -u=. The only line excluded is the =dbversion= metadata
+row, which carries a build timestamp and a toolkit version string and is not part
+of the geometry. Two comparisons are made: =_delta= vs =_nodelta= (does applying
+a delta change what is written?) and =_delta= vs =_roundtrip= (is the save/load
+cycle stable?). The app returns success only if both are identical, so it doubles
+as a pass/fail check for R-P07.
+
+*Result (18 December 2026; transcript in =results-report/q1_roundtrip.txt=).*
+
+- The single stored =AlignableTransforms= row holds the identity rotation with
+  translation *dx = 100.0*, dy = dz = 0 — the *default* transform, with no trace
+  of the 5000 mm delta. The table has twelve matrix columns and *no delta
+  column*, matching the schema evidence for R-P07 (=GMDBManager.cpp:891=).
+- =_delta= vs =_nodelta=: *identical.* Applying the delta left no mark on the
+  written file.
+- =_delta= vs =_roundtrip=: *identical.* Read-then-rewrite reproduced the file.
+- All three files are 212,992 bytes.
+
+So the databases are identical apart from the =dbversion= timestamp/version
+header. The alignment delta did *not* survive the round trip.
+
+*What it shows.* R-P07 holds: writing an alignable transform stores only its
+default transform, and a delta applied before writing is silently dropped. The
+basic nominal round trip (R-P01–R-P06, R-P08) is therefore faithful, but an
+/aligned/ geometry is not preserved — a save and load returns the nominal
+geometry. This is now a measured verification (diff-backed, evidence level E3 for
+our own test), not a code-reading inference.
+
+*What it does not show.* The test uses one small synthetic tree, not an ATLAS
+geometry, and checks persisted content via the SQLite dump, not a geometric
+re-computation of every daughter position. It confirms the delta is not stored;
+it does not test the in-memory alignment behaviour in store mode (that is Q2,
+section 6.2). Whether dropping the delta is intended is a documentation gap, not
+a code fault (recommendation 2, section 9.6).
+
+* 7.1 Utility tree — Mikey/Julia sentence (U1, U3, U4)
+
+U1 (load time) and U3/U4 (memory footprint and scalability of sharing) are
+answered by the Q4 benchmark in section 7.3: load time and peak memory grow
+linearly with the number of volumes, and shared instancing and serial
+transformers reduce that growth (to ≈60–66 % and to constant, respectively).
+
+* 7.3 Q4: performance efficiency and scalability
+
+*Measurement set-up.* We measured how three observables grow with the number of
+placed volumes N: the in-memory footprint of the geometry tree (resident set size
+delta, ISO/IEC 25023 *PRu-2-G*, memory utilisation), the size of the written
+SQLite =.db= file (a resource-utilisation measure), and the read-back time
+(ISO/IEC 25023 *PTb-1-G*, time behaviour). Scalability is treated *operationally*
+as the growth rate of each measure with N — a cross-cutting concern under
+flexibility in ISO/IEC 25010:2023, not a separate top-level characteristic. A
+purpose-built benchmark (=experiments/q4-scaling/geo_scaling.cpp=, linked against
+GeoModelKernel + GeoModelIO at GeoModel commit =3f91ab70=) builds an N-volume
+geometry, writes it with WriteGeoModel, reads it back with ReadGeoModel, and
+reports RSS (from =/proc/self/status=), on-disk size and timings. Each data point
+is a fresh process, for a clean memory baseline. Three construction variants
+isolate the documented memory-saving techniques:
+
+- *distinct* — N unique logical volumes (no sharing): the baseline.
+- *shared* — one logical volume placed N times (reference counting / shared
+  instancing; requirements R-P09, R-D07).
+- *serial* — one volume placed N times by a single =GeoSerialTransformer=
+  (requirements R-P10, R-D15).
+
+*Protocol.* Native Linux x86_64, 16 cores; release build (=-O2=);
+N ∈ {1k, 2k, 5k, 10k, 20k, 50k, 100k, 200k, 500k} (9 points); 3 repeats per point
+(81 runs total). Reproduce with =nix run .#q4-scaling= then =nix run .#q4-analyze=;
+raw data in =results-report/q4_scaling.csv=, figure in =q4_scaling.png=.
+
+*Results — marginal cost per added volume* (least-squares fit over N = 1k–500k;
+the per-repeat slope varied by ±0 B/vol, so the fits are effectively
+deterministic on this machine):
+
+| Variant                       | Memory (B/vol) | File (B/vol) | Load (µs/vol) | R² (memory)     |
+|-------------------------------+----------------+--------------+---------------+-----------------|
+| distinct (no sharing)         | 560            | 127          | 7.82          | 1.000           |
+| shared (reference counting)   | 368            | 76           | 4.09          | 1.000           |
+| serial (GeoSerialTransformer) | ~0             | 0            | ~0            | 0.11 (no trend) |
+
+*At the largest size, N = 500 000* (median of 3 repeats; percentage of the
+no-sharing baseline):
+
+| Variant  | Memory         | File             | Load          |
+|----------+----------------+------------------+---------------|
+| distinct | 268 MB         | 60.8 MB          | 3.93 s        |
+| shared   | 176 MB (66 %)  | 36.5 MB (60 %)   | 2.07 s (53 %) |
+| serial   | 0.6 MB (0.2 %) | 0.21 MB (0.3 %)  | 9 ms (0.2 %)  |
+
+(The "Memory" column is the geometry-tree RSS delta used for the slope fit; peak
+process RSS at N = 500k was 1.89 GB / 1.54 GB / 9.5 MB for the three variants —
+larger because it includes the write and read-back passes. Full nine-point tables
+are in =q4_analysis.md=.)
+
+*Answer for Q4.*
+
+- *Claim.* Memory, file size and load time all grow *linearly* in N for ordinary
+  (distinct) and shared-instanced geometries; shared instancing lowers the
+  per-volume cost to ≈60–66 % of the no-sharing baseline but does not change the
+  linear order; serial transformers make all three *independent of N* (O(1)).
+- *Evidence.* 81 measured runs; linear fits with R² = 1.000 for distinct and
+  shared, and no trend for serial (slope ≈ 0; file constant at 208 KB and load
+  ≈ 10 ms from N = 1k to 500k). See the figure, the tables above and
+  =results-report/q4_scaling.csv= (summarised in =q4_analysis.md=).
+- *Reasoning.* "shared" removes duplicated shapes and logical volumes (2 LogVol
+  records regardless of N) but still writes N placements (N PhysVol + N Transform
+  + N ChildrenPosition rows), so it is cheaper per volume yet still O(N).
+  "serial" stores the placement as one parametric function plus a copy count, so
+  a 500 000-copy array persists as the same ≈208 KB file and ≈0.6 MB tree as a
+  1 000-copy one. This corroborates the documentation's low-footprint,
+  shared-instancing and serial-transformer claims (R-D06, R-P09, R-P10) by direct
+  measurement rather than from the documentation alone.
+- *Limitations / threats to validity.* Measured on one machine with synthetic,
+  uniform box geometries; the *absolute* numbers (not the slopes) are machine-
+  and allocator-dependent, and RSS is page-granular so it slightly over-counts
+  the tree. Load time includes the SQLite read with a warm page cache. The serial
+  O(1) result is *conditional*: serial transformers express only regular /
+  parametric placement, so the saving applies only where the geometry repeats.
+  Behaviour beyond N = 500k, and on real ATLAS-scale descriptions, is a
+  *hypothesis* consistent with the fitted models, not a measurement.
+- *Evidence level: E3.* Direct verification under documented, reproducible
+  conditions; three independent observables agree and the fit is stable across
+  repeats. Not E4: a single machine and synthetic geometry, without independent
+  corroboration from the documented =gmstatistics= tool (see R-D06 gap, 9.4).
+
+* 8. Evidence evaluation — claim P6 (Q4)
+
+| ID | Question | Claim | Evidence | Level | Limitation |
+|----+----------+-------+----------+-------+------------|
+| P6 | Q4 | Memory, file size and load time are O(N) for distinct and shared geometries (shared ≈60–66 % per-volume cost) and O(1) for a serial transformer. | =geo_scaling.cpp=; =q4_scaling.csv= (81 runs); =q4_analysis.md=; figure =q4_scaling.png=. Three observables, R² = 1.000 for the linear fits, slopes stable across 3 repeats. | E3 | One machine, synthetic uniform geometry, no =gmstatistics= cross-check; absolute values are machine-dependent (the slopes are the portable result). |
+
+* 9.1 Q1 — Mikey's sentence
+
+Our own round trip of a geometry containing an alignable transform reproduced the
+database exactly, apart from the =dbversion= version/timestamp header, and the
+alignment delta applied before writing was not stored (section 6.1) — confirming
+that a save and load returns the nominal geometry, not the aligned one (R-P07).
+
+* 9.4 Q4
+
+*Answer.* Peak memory, file size and read-back time grow roughly linearly with
+the number of volumes; shared volumes use about 66 % of the memory, 60 % of the
+file size and 53 % of the load time of unshared geometry at 500 000 volumes,
+while a serial transformer makes all three essentially constant (section 7.3).
+
+*Gaps.* The documented claim of a very low memory footprint has no fit criterion,
+so it can only be compared, not verified (R-D06). We could not complete the
+intended cross-check: =gmstatistics= is not built by our Nix package (only
+GeoModelCore + GeoModelIO are), and we hold no ATLAS-scale reference geometry to
+run it against, so R-D06's "[X MB]" is left open rather than filled with a
+figure from our synthetic geometry, which would measure a different workload.
+Following ISO/IEC 25010:2023, scalability is treated as an operational measure
+under flexibility, not a top-level characteristic.
+
+*Evidence level and uncertainty.* E3 for the scaling claim on this machine
+(direct, reproducible measurement; three observables agree; fits stable across
+3 repeats). Main limitations: a single machine (native Linux, 16 cores),
+synthetic uniform box geometries, 3 repeats per point, and a warm-cache read.
+Anything not measured — behaviour past 500k volumes, real detector geometries,
+the =gmstatistics= figure — is reported in section 7.3 as a hypothesis.
+
+* 9.5 Q5 — Mikey's sentence (what sharing saves in memory)
+
+Sharing is not a minor optimisation: at 500 000 volumes, shared instancing used
+66 % of the memory and 60 % of the file size of the unshared geometry, and a
+serial transformer reduced both to under 1 % (section 7.3) — so the memory-saving
+tactic whose maintainability cost section 7.4 finds to be small delivers a large,
+measured benefit.
+
+* 10. AI-use declaration — Nix build / experiment row
+
+| Tool        | What it was used for | How outputs were checked | Errors found |
+|-------------+----------------------+--------------------------+--------------|
+| Claude Code | Writing the Nix build/flake environment and the Q4 and Q1 experiment programs and runners | Build pinned by =flake.lock=; experiment results checked against the raw CSV/transcript and re-run; the round-trip app's exit status re-checked by eye against the SQLite dumps | A system/Nix glibc mismatch made the experiment fail to link against the system =g++= (fixed by building inside the pinned =gcc14Stdenv=); an em-dash and a subshell variable in the first runner script broke the pass/fail status (both fixed). |
+
+* 3.2 Reproducibility record — Mikey's (Q1/Q4) environment row
+
+| Item                     | Value |
+|--------------------------+-------|
+| Purpose                  | Q1 round-trip (=q1-roundtrip=) and Q4 scaling (=q4-scaling=), run by Mikey |
+| Date of runs             | Q4: 15 December 2026; Q1 round trip: 18 December 2026 |
+| Machine                  | Intel Core Ultra 9 285H, 16 cores; 62 GiB RAM |
+| OS / kernel              | Ubuntu 24.04.5 LTS, kernel 7.0.0-43-generic (native Linux, not WSL) |
+| Compiler                 | =g++ (Ubuntu) 13.3.0=; libraries built with Nix =gcc14Stdenv= |
+| GeoModel source          | GitLab =GeoModelDev/GeoModel= rev =3f91ab70fff7520caf4654d5f3e7f8e4a3e9ee8d= (geomodel 6.33.0) |
+| Build / run              | =nix run .#q4-scaling= then =nix run .#q4-analyze=; =nix run .#q1-roundtrip= |
+| Output files             | =results-report/q4_scaling.csv=, =q4_analysis.md=, =q4_scaling.png=, =q1_roundtrip.txt= |
+
+* Sources in this repo
+
+- =experiments/q4-scaling/geo_scaling.cpp= — Q4 benchmark (three variants).
+- =experiments/q1-roundtrip/q1_roundtrip.cpp= — R-P07 round-trip test.
+- =results-report/q4_scaling.csv= (81 runs), =q4_analysis.md=, =q4_scaling.png=.
+- =results-report/q1_roundtrip.txt= — round-trip transcript.
+- =flake.nix= — =q4-scaling=, =q4-analyze=, =q1-roundtrip= apps.
