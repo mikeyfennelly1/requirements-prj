@@ -91,6 +91,30 @@ EOF
               runHook postInstall
             '';
           };
+          # Q1 / R-P07 round-trip test: builds a one-alignable-transform geometry
+          # with and without an alignment delta, writes both plus a read-then-
+          # rewrite of the delta version. The runner app diffs the SQLite dumps
+          # to show the delta is never persisted. Same GCC-14 as the libraries.
+          q1-roundtrip = pkgs.gcc14Stdenv.mkDerivation {
+            pname = "geomodel-q1-roundtrip";
+            version = "1.0";
+            src = ./experiments/q1-roundtrip;
+            dontConfigure = true;
+            buildPhase = ''
+              runHook preBuild
+              g++ -std=c++20 -O2 q1_roundtrip.cpp -o q1_roundtrip \
+                -I${geomodel}/include -I${pkgs.eigen}/include/eigen3 \
+                -L${geomodel}/lib -Wl,-rpath,${geomodel}/lib \
+                -lGeoModelKernel -lGeoModelWrite -lGeoModelRead \
+                -lGeoModelDBManager -lGeoGenericFunctions
+              runHook postBuild
+            '';
+            installPhase = ''
+              runHook preInstall
+              install -Dm755 q1_roundtrip $out/bin/q1_roundtrip
+              runHook postInstall
+            '';
+          };
         in {
           # SciTools Understand (proprietary; packaged from a user-supplied
           # tarball via requireFile — see nix/understand.nix).
@@ -104,6 +128,9 @@ EOF
 
           # Q4 scaling benchmark binary. `nix build .#q4-bench`
           inherit q4-bench;
+
+          # Q1 / R-P07 round-trip test binary. `nix build .#q1-roundtrip`
+          inherit q1-roundtrip;
         });
 
       # SBOM generation is exposed as flake *apps* (not pure packages) because
@@ -244,12 +271,85 @@ EOF
               python3 ${./experiments/q4-scaling/analyze.py} "$csv"
             '';
           };
+          # 6) Q1 / R-P07 round-trip: run the test, then compare the SQLite dumps.
+          # Writes a transcript to <outdir>/q1_roundtrip.txt. Exit status is 0
+          # only if both expected comparisons are IDENTICAL (delta not persisted,
+          # round trip stable) — so this doubles as a pass/fail check for R-P07.
+          q1App = pkgs.writeShellApplication {
+            name = "geomodel-q1-roundtrip";
+            runtimeInputs = [ self.packages.${system}.q1-roundtrip pkgs.sqlite pkgs.diffutils pkgs.coreutils ];
+            text = ''
+              outdir="''${1:-results-report}"
+              mkdir -p "$outdir"
+              log="$outdir/q1_roundtrip.txt"
+              tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+              stem="$tmp/rt"
+
+              q1_roundtrip "$stem"
+
+              # Normalise each dump: the dbversion/metadata row carries a build
+              # timestamp and version string, which legitimately differ run to
+              # run and are not part of the geometry. Strip those lines so the
+              # comparison is about geometry content only (this is the "identical
+              # apart from the version/timestamp header" the write-up expects).
+              dump() { sqlite3 "$1" .dump | grep -vE "dbversion|INSERT INTO .?Version"; }
+              dump "''${stem}_delta.db"     > "$tmp/delta.sql"
+              dump "''${stem}_nodelta.db"   > "$tmp/nodelta.sql"
+              dump "''${stem}_roundtrip.db" > "$tmp/roundtrip.sql"
+
+              rc=0
+              # Group redirect (not a pipe) so rc set below persists in this shell.
+              {
+                echo "== R-P07 round-trip test =="
+                echo
+                echo "Test geometry: world + 1 GeoAlignableTransform (default = TranslateX3D(100mm)) + 1 child box."
+                echo "  _delta.db     : delta of TranslateX3D(5000mm) applied before write"
+                echo "  _nodelta.db   : identical geometry, no delta"
+                echo "  _roundtrip.db : _delta.db read back and re-written"
+                echo
+                echo "-- stored AlignableTransforms (delta version) --"
+                sqlite3 -header -column "''${stem}_delta.db" \
+                  "SELECT * FROM AlignableTransforms;" 2>/dev/null \
+                  || echo "(no AlignableTransforms table - see full dump)"
+                echo
+                echo "-- file sizes (bytes) --"
+                du -b "''${stem}"_*.db | sed "s#$tmp/##"
+                echo
+
+                echo "[1] delta vs nodelta  (expect IDENTICAL: delta never stored)"
+                if diff -u "$tmp/delta.sql" "$tmp/nodelta.sql" > "$tmp/d1" ; then
+                  echo "    RESULT: identical - the applied delta left no trace in the file."
+                else
+                  echo "    RESULT: DIFFER - delta appears to have been persisted:"
+                  sed "s/^/      /" "$tmp/d1"; rc=1
+                fi
+                echo
+                echo "[2] delta vs roundtrip (expect IDENTICAL: round trip stable)"
+                if diff -u "$tmp/delta.sql" "$tmp/roundtrip.sql" > "$tmp/d2" ; then
+                  echo "    RESULT: identical - read-then-rewrite reproduced the file."
+                else
+                  echo "    RESULT: DIFFER:"
+                  sed "s/^/      /" "$tmp/d2"; rc=1
+                fi
+                echo
+                if [ "$rc" = 0 ]; then
+                  echo "R-P07 HOLDS: applying an alignment delta does not change the written geometry."
+                else
+                  echo "R-P07 CONTRADICTED by this run (see diffs above)."
+                fi
+              } > "$log"
+              cat "$log"
+              echo ">> wrote $log"
+              exit "$rc"
+            '';
+          };
         in {
           sbom = { type = "app"; program = "${sbomApp}/bin/geomodel-sbom"; };
           sbom-merged = { type = "app"; program = "${mergedApp}/bin/geomodel-sbom-merged"; };
           paper = { type = "app"; program = "${paperApp}/bin/build-geomodel-paper"; };
           q4-scaling = { type = "app"; program = "${q4App}/bin/geomodel-q4-scaling"; };
           q4-analyze = { type = "app"; program = "${q4Analyze}/bin/geomodel-q4-analyze"; };
+          q1-roundtrip = { type = "app"; program = "${q1App}/bin/geomodel-q1-roundtrip"; };
         });
 
       devShells = forAllSystems (system:

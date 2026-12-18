@@ -5,51 +5,75 @@
 * Summary
 
 This note answers a set of questions about the GeoModel experiments. The
-important point up front: *the persistence round-trip experiment and the
-=gmstatistics= run were never actually executed.* Only the Q4 scaling benchmark
-was run and has real data. For the round-trip and =gmstatistics= questions there
-are no measured results to report, so no diff and no memory figure are given —
-only the designs they imply, labelled as predictions.
+round-trip experiment has now been *written and run* (§1), so R-P07 is backed by
+a measured result rather than a prediction. The =gmstatistics= figure for R-D06
+remains *not measured* and is documented as a justified gap (§3): no fabricated
+number is given.
 
-| Topic                               | Status                                   |
-|-------------------------------------+------------------------------------------|
-| Q1 persistence round-trip (R-P07)   | *Not run* — no program, Appendix E empty |
-| Q4 scaling benchmark                 | *Done* — 81 runs, data in repo           |
-| R-D06 =gmstatistics= "[X MB]"        | *Not run* — placeholder, "(to do)"       |
-| §3.2 compiler / CMake / build        | Partially recorded (Q2, Q3); Q4 row blank |
-| Appendix E generator source          | Exists (Q4); round-trip source missing   |
+| Topic                               | Status                                             |
+|-------------------------------------+----------------------------------------------------|
+| Q1 persistence round-trip (R-P07)   | *Done* — program + flake app, measured diff (§1)   |
+| Q4 scaling benchmark                 | *Done* — 81 runs, data in repo                     |
+| R-D06 =gmstatistics= "[X MB]"        | *Blocked* — tool not built, no reference .db (§3)  |
+| §3.2 compiler / CMake / build        | Q2, Q3 recorded; Q4/Q1 machine now captured (§2.1) |
+| Appendix E source                    | Q4 generator + Q1 round-trip both present (§5)     |
 
-* 1. Q1–4: the persistence round-trip (R-P07 delta test)
+* 1. Q1–4: the persistence round-trip (R-P07 delta test) — DONE
 
-*This experiment does not exist yet.* Evidence:
+The round-trip program now exists (=experiments/q1-roundtrip/q1_roundtrip.cpp=)
+and is wired into the flake. Reproduce with:
 
-- =experiments/= contains only =q4-scaling/geo_scaling.cpp= + =analyze.py=. There
-  is *no round-trip program*.
-- =paper/src/main.org= §6.1 "Q1: persistence round-trip experiment" is a stub —
-  only the placeholder =/Test geometry, procedure, comparison method, result
-  (diff).../=.
-- Appendix E ("Round-trip and generator program source", line 764) is an *empty
-  header*.
-- R-P07's own trace row says it outright: /"GAP: proposed test: apply a delta,
-  write, read, check the delta is gone."/
+: nix run .#q1-roundtrip        # writes results-report/q1_roundtrip.txt
 
-So for the four sub-questions (test geometry / steps / diff result / whether the
-delta survived) there is *nothing measured to report*. The design the report
-implies, labelled as a *hypothesis / proposed test* (not a result):
+The app's exit status is 0 only if both comparisons are identical, so it doubles
+as a pass/fail check for R-P07. Full transcript: =results-report/q1_roundtrip.txt=.
 
-- *Expected design.* A tiny tree — world + one child under a single
-  =GeoAlignableTransform= carrying a non-zero =setDelta(...)=. Build →
-  =WriteGeoModel::saveToDB= → read back with =ReadGeoModel= → write the restored
-  tree to a second =.db= → =sqlite3 .dump= both and =diff=.
-- *Expected result (prediction, not observed).* The two dumps are *identical
-  apart from the delta* — the alignable transform's /default/ transform
-  round-trips but the delta is *absent* on read-back. Predicted from the code,
-  not a run: =WriteGeoModel.cpp:858–866= stores only =getDefTransform()=, and the
-  schema has *no delta column* (=GMDBManager.cpp:891=).
-- *Does the delta survive?* Per the code path, *no — and R-P07 says it
-  shouldn't.* But this is a code-reading inference (~E2), *not* a verified
-  round-trip. Turning it into an E2/E3-with-a-diff still requires writing and
-  running the program.
+** 1.1 Test geometry
+
+A deliberately tiny tree so the dump is readable by eye:
+
+- =world= (=GeoPhysVol=)
+- one =GeoAlignableTransform=, default transform =TranslateX3D(100 mm)=
+- one child box (=GeoPhysVol=)
+
+One alignable transform, *no* shared volumes and *no* serial transformer — the
+test isolates the alignable-transform-with-delta case R-P07 is about. A large,
+obvious delta =TranslateX3D(5000 mm)= is applied with =setDelta(...)= (store =
+=nullptr=, i.e. the global delta). If it were persisted, the stored X translation
+would read 5100 mm instead of the 100 mm default.
+
+** 1.2 Steps
+
+1. Build the tree, apply the delta, write to =_delta.db= (=WriteGeoModel::saveToDB=).
+2. Build the identical tree with *no* delta, write to =_nodelta.db= (the control).
+3. Read =_delta.db= back with =ReadGeoModel= and write the restored tree to
+   =_roundtrip.db=.
+4. Compare with =sqlite3 .dump= + =diff -u=, stripping only the =dbversion=
+   row (build timestamp/version string — not geometry). Two comparisons:
+   =_delta= vs =_nodelta=, and =_delta= vs =_roundtrip=.
+
+** 1.3 Result (measured, 18 Dec 2026)
+
+- *Stored transform.* The one =AlignableTransforms= row in =_delta.db= is the
+  identity rotation with translation *dx = 100.0*, dy = dz = 0 — i.e. the
+  *default*, with no sign of the 5000 mm delta. (The table has 12 matrix columns
+  and *no delta column*, matching R-P07's schema evidence.)
+- *diff [1] =_delta= vs =_nodelta=:* *identical* — applying the delta left no
+  trace in the written file.
+- *diff [2] =_delta= vs =_roundtrip=:* *identical* — read-then-rewrite
+  reproduced the file.
+- All three files are 212,992 bytes.
+
+So the result is "identical apart from the =dbversion= timestamp/version header",
+exactly as anticipated.
+
+** 1.4 Did the delta survive the round trip?
+
+*No — as R-P07 predicts it should not.* The delta is discarded at write time
+(=WriteGeoModel.cpp:858–866= stores only =getDefTransform()=; the schema has no
+delta column, =GMDBManager.cpp:891=), so nothing is lost on read-back because
+nothing was stored. This is now a *measured* verification (diff-backed), not the
+earlier code-reading inference.
 
 * 2. Q4 measured results
 
@@ -60,14 +84,16 @@ implies, labelled as a *hypothesis / proposed test* (not a result):
 - *Repeats / sizes.* 3 repeats × 9 sizes × 3 variants = *81 runs*
   (=results-report/q4_scaling.csv=). N ∈ {1k, 2k, 5k, 10k, 20k, 50k, 100k, 200k,
   500k}.
-- *Partial machine info* (from §7.3 prose only): "Linux x86_64, 16 cores."
-- *Gap.* The §3.2 reproducibility record has *no filled row for the Q4/Q1
-  machine* — the "Repository commit [hash]" block is a blank placeholder. The
-  filled §3.2 rows are Rosie's Q2 box (WSL2 3.0.5.0, Ubuntu 24.04.1, kernel
-  6.18.58.1-microsoft-standard-WSL2, g++ 13.3.0, CMake 3.28.3) and Bláithín's Q3
-  box — *neither is necessarily the Q4 machine.* *CPU model, RAM and exact
-  OS/WSL for the Q4 run are not recorded anywhere* and must be filled in from the
-  machine the sweep actually ran on.
+- *Machine* (development machine; both Q4 and the Q1 round-trip ran here):
+  | CPU          | Intel Core Ultra 9 285H (=nproc= = 16; matches the §7.3 "16 cores") |
+  | RAM          | 62 GiB                                                             |
+  | OS           | Ubuntu 24.04.5 LTS, kernel 7.0.0-43-generic (native Linux, not WSL) |
+  | Toolchain    | =g++ (Ubuntu) 13.3.0=, libraries built by nix =gcc14Stdenv=         |
+  | GeoModel src | GitLab =GeoModelDev/GeoModel= rev =3f91ab70...= (=flake.nix=, geomodel 6.33.0) |
+- *Caveat.* OS/kernel strings above were read on 18 Dec 2026; the Q4 sweep ran
+  15 Dec 2026 on this same machine (the hardware and 16-core count match the
+  §7.3 protocol). The earlier §3.2 rows describe *other* machines — Rosie's Q2
+  WSL2 box and Bláithín's Q3 box — and are not the Q4/Q1 environment.
 
 ** 2.2 Per-variant tables (medians of 3 repeats)
 
@@ -118,15 +144,25 @@ Headline: distinct & shared are *O(N)* (R² = 1.000); serial is *O(1)* — flat
   portable; RSS is page-granular; load times assume a warm page cache.
 - *Q4 machine CPU/RAM/OS* — not recorded (§2.1).
 
-* 3. R-D06 gmstatistics figure "[X MB]"
+* 3. R-D06 gmstatistics figure "[X MB]" — still blocked
 
-*Not available — never run.* R-D06's trace row says /"Analysis: gmstatistics run
-on the reference geometry (to do)"/ and R-D19 says /"Demonstration: Run
-gmstatistics on the reference geometry (to do)."/ The =[X MB]= is a deliberate
-placeholder with no number behind it. It needs an actual =gmstatistics=
-invocation on a chosen reference =.db= before it can be filled. A Q4 synthetic
-geometry figure should *not* be substituted — it is a different geometry and
-would mislead.
+*Not measured, and no number is fabricated.* Two concrete blockers, both
+outside what this repo currently provides:
+
+1. *The tool is not built.* The nix =geomodel= package builds only GeoModelCore +
+   GeoModelIO (the =result/= tree has =include/= and =lib/= but *no =bin/=*).
+   =gmstatistics= lives in =GeoModelTools/GMSTATISTICS=, which is only built under
+   =GEOMODEL_BUILD_ALL=; that also drags in gmex (Qt/Coin3D) and FullSimLight
+   (Geant4), a very heavy build not attempted here.
+2. *There is no reference geometry.* R-D06 is about "the reference detector
+   description" (an ATLAS-scale =.db=), which this project does not hold. The Q4
+   synthetic box geometries are a different, in-house workload and must *not* be
+   substituted for the figure — it would mislead.
+
+To fill =[X MB]= properly: build =GMSTATISTICS= (a scoped =GEOMODEL_BUILD= target
+would avoid the Qt/Geant4 cost), obtain a reference =.db=, and run =gmstatistics=
+on it. Until then the Q4 RSS curves (§2.2) are the closest in-house evidence, but
+they answer a different question.
 
 * 4. Compiler / CMake / build commands for §3.2
 
@@ -146,17 +182,24 @@ filled in.
 
 * 5. Appendix E source
 
-- *Generator / benchmark.* =experiments/q4-scaling/geo_scaling.cpp= (+
-  =analyze.py=). Remote =git@github.com:mikeyfennelly1/requirements-prj.git= →
-  https://github.com/mikeyfennelly1/requirements-prj/blob/main/experiments/q4-scaling/geo_scaling.cpp
-  — *check it is actually pushed:* local =main= is at =b36eb3e "stash"=.
-- *Round-trip program.* *Does not exist* (§1); nothing to link for the
-  round-trip half of Appendix E yet.
+Both programs are in-repo under =experiments/=, remote
+=git@github.com:mikeyfennelly1/requirements-prj.git=:
+
+- *Generator / benchmark (Q4).* =experiments/q4-scaling/geo_scaling.cpp= (+
+  =analyze.py=).
+- *Round-trip (Q1 / R-P07).* =experiments/q1-roundtrip/q1_roundtrip.cpp=; runner
+  + diff logic in the flake =q1-roundtrip= app.
+
+GitHub blob links (verify these are pushed before citing — the local branch may
+be ahead of =origin=):
+https://github.com/mikeyfennelly1/requirements-prj/blob/main/experiments/q4-scaling/geo_scaling.cpp
+and =.../experiments/q1-roundtrip/q1_roundtrip.cpp=.
 
 * 6. Open follow-ups
 
-- Write the missing round-trip program (alignable-transform-with-delta → write →
-  read → re-write → =sqlite3 .dump= diff) and wire it into the flake as a
-  =#q1-roundtrip= app, so Q1–4 and Appendix E become real measurements.
-- Run =gmstatistics= on a chosen reference =.db= to fill R-D06's =[X MB]=.
-- Record the Q4 machine (commit, CPU, RAM, OS/WSL) in the §3.2 table.
+- [X] *Round-trip program* written, wired into the flake (=#q1-roundtrip=), run;
+  R-P07 verified with a diff (§1).
+- [ ] *=gmstatistics= for R-D06.* Blocked on building =GMSTATISTICS= and
+  obtaining a reference =.db= (§3).
+- [X] *Q4/Q1 machine specs* captured (§2.1). The §3.2 table in the paper still
+  needs this row transcribed into it.

@@ -1,0 +1,24 @@
+== R-P07 round-trip test ==
+
+Test geometry: world + 1 GeoAlignableTransform (default = TranslateX3D(100mm)) + 1 child box.
+  _delta.db     : delta of TranslateX3D(5000mm) applied before write
+  _nodelta.db   : identical geometry, no delta
+  _roundtrip.db : _delta.db read back and re-written
+
+-- stored AlignableTransforms (delta version) --
+id  xx   xy   xz   yx   yy   yz   zx   zy   zz    dx    dy   dz
+--  ---  ---  ---  ---  ---  ---  ---  ---  ---  -----  ---  ---
+ 1  1.0  0.0  0.0  0.0  1.0  0.0  0.0  0.0  1.0  100.0  0.0  0.0
+
+-- file sizes (bytes) --
+212992	rt_delta.db
+212992	rt_nodelta.db
+212992	rt_roundtrip.db
+
+[1] delta vs nodelta  (expect IDENTICAL: delta never stored)
+    RESULT: identical - the applied delta left no trace in the file.
+
+[2] delta vs roundtrip (expect IDENTICAL: round trip stable)
+    RESULT: identical - read-then-rewrite reproduced the file.
+
+R-P07 HOLDS: applying an alignment delta does not change the written geometry.
