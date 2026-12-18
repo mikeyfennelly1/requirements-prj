@@ -1,0 +1,152 @@
+#+title: How to insert Mikey's sections into the shared report
+#+subtitle: TODO checklist — move results-report/mikey-sections.org into CernGeomodel ReportvShared.pdf
+#+date: 2026-12-18
+
+* Purpose
+
+Move every block in =results-report/mikey-sections.org= into the group report
+currently seen as =~/Downloads/CernGeomodel ReportvShared.pdf=, replacing the
+=[Mikey: ...]= placeholders. This file is the step-by-step list for doing that.
+
+* Read first: you do not edit the PDF
+
+A PDF is an *export*, not the editable document. You must edit the *source* the
+PDF was produced from, then re-export. So the very first task is to find that
+source.
+
+- [ ] *Identify the live source document.* The shared PDF was exported
+  2026-12-18 and is a *different draft* from this repo's =paper/src/main.org=
+  (the shared copy still has =[Mikey]= placeholders and numbers its evidence
+  register differently — see the warning in section "Gotchas"). Ask the group
+  where the editable master lives. Likely one of:
+  - a shared Google Doc / Microsoft Word document (most likely, given "Shared"
+    in the filename), or
+  - the repo's =paper/src/main.org= (Org → LaTeX → PDF), or =REPORT.org=.
+- [ ] *Confirm you are editing the master, not a stale copy.* If the group master
+  is the online doc, editing =paper/src/main.org= will NOT change the shared PDF.
+  Only touch =main.org= if the group agrees the repo is the source of truth.
+- [ ] *Make a backup / work on a copy or branch* before editing.
+
+* How to translate the Org markup as you paste
+
+=mikey-sections.org= is written in Org markup. Convert as you paste into the
+target:
+
+- [ ] =*bold*= → bold; =/italic/= → italic; ~=verbatim=~ → monospace/code font.
+- [ ] Org tables (=| ... |= with =|---+---|= separators) → recreate as a *native
+  table* in the target document (do not paste the pipes as literal text).
+- [ ] Keep the special characters intact: =–= (en dash in ranges like 1k–500k),
+  =≈=, =×=, =²= (R²), =µ= (µs/vol), =%=. In LaTeX, =%= must be escaped =\%= and
+  =µ/≈/²= may need maths mode or unicode packages; in Word/Google Docs they paste
+  as-is.
+- [ ] Preserve requirement IDs exactly (R-P07, R-P09, R-D06, R-D07, R-P10, etc.)
+  and the ISO IDs (PRu-2-G, PTb-1-G, ISO/IEC 25010:2023, 25023).
+
+* The inserts, in report order
+
+Each item: find the placeholder in the master, replace it with the matching block
+from =mikey-sections.org=. Section numbers are the shared PDF's.
+
+** Section 1 — Executive summary
+- [ ] Replace =[Mikey: one clause on the Q4 result.]= in the summary paragraph
+  with the *"Q4 clause"* sentence from =mikey-sections.org= §1.
+- [ ] Table 1.1, *Q1 row*: replace =deltas not saved. [Mikey: experiment result]=
+  by appending the Q1 short-answer text (the round-trip sentence). Keep the
+  existing finding-category and evidence-level cells, or update them to
+  "Implemented and verified (nominal); not implemented (aligned)" / "E2 (E3 for
+  our round trip)" as given.
+- [ ] Table 1.1, *Q4 row*: fill the three =[Mikey]= cells (Short answer / Main
+  finding category / Evidence level) from the §1 Q4-row table.
+
+** Section 6.1 — Q1 persistence round-trip experiment
+- [ ] This section is currently an empty heading. Paste the *entire §6.1 block*
+  from =mikey-sections.org= (Aim, Test geometry, Procedure, Comparison method,
+  Result, What it shows, What it does not show).
+- [ ] If the report has a figures/listings appendix (Appendix E, "Round-trip and
+  generator program source"), add the round-trip program there too — see
+  "Appendix E" below.
+
+** Section 7.1 — Utility tree
+- [ ] Replace =[Julia, Mikey: replace this sentence with your results.]= with the
+  §7.1 sentence (U1 load time, U3/U4 memory and scalability of sharing). Julia
+  owns the rest of the sentence about U5/U6 — coordinate so both halves read as
+  one sentence.
+
+** Section 7.3 — Q4 performance efficiency and scalability
+- [ ] Paste the *entire §7.3 block* (Measurement set-up, Protocol, the two result
+  tables, and the Claim/Evidence/Reasoning/Limitations/Evidence-level answer).
+- [ ] Insert the figure =results-report/q4_scaling.png= with its caption
+  ("Memory, file size and load time vs volume count; log-log; median of 3
+  repeats").
+- [ ] Check the write-up owner (Rosie, per the draft notes) is happy with the
+  prose; the numbers are Mikey's.
+
+** Section 8 — Evidence evaluation, claim P6 (Q4)
+- [ ] Fill the P6/Q4 row: Claim = the §8 claim text; Evidence = the files listed;
+  Level = *E3*; Limitation = the one-machine/synthetic/no-gmstatistics note.
+- [ ] *Evidence-register ID:* replace =[C-xx]= with the register entry for the Q4
+  scaling claim *in the shared document's own numbering* — do NOT copy "C-10"
+  from this repo (in the shared PDF C-10 is already a Q2 entry). If no Q4 entry
+  exists yet, add one to the evidence register and reference it.
+
+** Section 9.1 — Q1 answer
+- [ ] Replace the =[Mikey: one sentence on the round-trip experiment ...]=
+  placeholder with the §9.1 sentence.
+
+** Section 9.4 — Q4 answer
+- [ ] Replace the =[Mikey: ...]= Answer placeholder with the §9.4 Answer.
+- [ ] *R-D06 / gmstatistics:* replace =[Mikey: gmstatistics figure for the
+  reference geometry ...]= with the §9.4 *Gaps* paragraph, which states the
+  figure is *not available* (tool not built, no reference geometry) rather than a
+  number. Do NOT invent a figure. See "Known open item" below.
+- [ ] Replace =[Mikey: E-level ...]= and =[Mikey: main limitations ...]= with the
+  §9.4 "Evidence level and uncertainty" text.
+
+** Section 9.5 — Q5
+- [ ] Replace =[Mikey: what sharing saves in memory.]= with the §9.5 sentence.
+
+** Section 10 — AI-use declaration
+- [ ] Fill the =Claude Code [Julia/Mikey: confirm]= row (Nix build + experiment
+  programs) using the §10 row: what it was used for, how outputs were checked,
+  and the errors found. Merge with Julia's half of that row if she has also
+  written one.
+
+** Section 3.2 — Reproducibility record
+- [ ] Add Mikey's Q1/Q4 environment row from §3.2 (CPU, RAM, OS/kernel, compiler,
+  GeoModel rev, build/run commands, output files). This is the row the draft left
+  blank for Mikey.
+
+** Appendix E — Round-trip and generator program source
+- [ ] Add the two program listings / links: =experiments/q1-roundtrip/q1_roundtrip.cpp=
+  (round-trip) and =experiments/q4-scaling/geo_scaling.cpp= (generator), per the
+  "Sources in this repo" list at the end of =mikey-sections.org=.
+
+* Known open item (leave as a gap, do not fabricate)
+
+- [ ] *R-D06 "[X MB]" is still unfilled on purpose.* =gmstatistics= was not run
+  (tool not built in our Nix package; no ATLAS reference geometry held). The §9.4
+  text already states this. Do not substitute a Q4 synthetic-geometry number.
+  If the group later builds =GMSTATISTICS= and obtains a reference =.db=, run it
+  and fill both R-D06 and R-D19.
+
+* Gotchas / cross-checks
+
+- [ ] *Evidence-register numbering differs* between this repo's draft and the
+  shared PDF. Map entries by meaning, not by ID (e.g. "the Q4 scaling claim"),
+  and renumber to the master's scheme.
+- [ ] *Section numbers may drift* if other authors add/remove sections. Match by
+  heading text, not number.
+- [ ] *Internal cross-references* in the pasted text (e.g. "section 6.1",
+  "section 7.3", "recommendation 2, section 9.6") must point at the right
+  sections in the master — fix if numbering differs.
+- [ ] *Consistency of figures* — the same numbers appear in §1, §7.3, §8, §9.4
+  and §9.5. If one is edited, update all. Source of truth:
+  =results-report/q4_scaling.csv= / =q4_analysis.md= and =q1_roundtrip.txt=.
+
+* Finish
+
+- [ ] Re-export the master to PDF (recompile the LaTeX/Org, or Export → PDF in the
+  online doc) to produce the next =CernGeomodel Report*.pdf=.
+- [ ] Proof-read the exported PDF: tables render, figure appears, special
+  characters survived, no leftover =[Mikey: ...]= markers.
+- [ ] Tell the group / commit the updated source so the shared copy is current.
